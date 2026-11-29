@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.15.4 (2026-11-29)
+
+### Bug Fixes
+
+- bump nostr-veil to ^0.43.0 (#181) (deps)
+
+
+
 ## 3.15.3 (2026-11-28)
 
 ### Bug Fixes
