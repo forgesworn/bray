@@ -2,6 +2,8 @@
 
 **Trust-aware Nostr MCP server, CLI and TypeScript SDK for AI and humans.** 261 tools across 29 groups. Model-agnostic. Works with Claude, ChatGPT, Gemini, Cursor, Windsurf, or any MCP client.
 
+**Needs:** Node.js 24+. Internet, Nostr relays and a Nostr key or NIP-46 bunker (read-only mode needs only a public key). An NWC Lightning wallet only for the optional zap tools.
+
 [![npm](https://img.shields.io/npm/v/nostr-bray)](https://www.npmjs.com/package/nostr-bray)
 [![CI](https://github.com/forgesworn/bray/actions/workflows/ci.yml/badge.svg)](https://github.com/forgesworn/bray/actions/workflows/ci.yml)
 [![licence](https://img.shields.io/npm/l/nostr-bray)](./LICENSE)
