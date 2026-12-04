@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.15.6 (2026-12-04)
+
+### Bug Fixes
+
+- follow no redirect on the NIP-05 document fetch (#187)
+
+
+
 ## 3.15.5 (2026-12-04)
 
 ### Bug Fixes
