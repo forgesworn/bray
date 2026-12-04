@@ -67,6 +67,8 @@ export function registerDispatchTools(server: McpServer, deps: ToolDeps & { disp
     try {
       resolved = await resolveRecipient(to, identities)
     } catch (resolveErr: any) {
+      // A NIP-05 address resolves only through its NIP-05 document
+      if (to.includes('@')) throw resolveErr
       // NIP-89 capability discovery fallback — search for agents by name
       const cards = await handleCapabilityDiscover(deps.pool, deps.ctx.activeNpub, {})
       const matches = cards.filter(c =>
