@@ -8,6 +8,7 @@
  */
 
 import type { SigningContext } from '../signing-context.js'
+import { brayFetch } from '../bray-fetch.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -172,7 +173,7 @@ export async function handleAdminCall(
 
   const authHeader = await buildNip98Header(ctx, url, 'POST', payloadHash)
 
-  const response = await fetch(url, {
+  const response = await brayFetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/nostr+json+rpc',

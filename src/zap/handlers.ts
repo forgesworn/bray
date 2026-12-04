@@ -26,6 +26,7 @@ import {
   readNwcUriFile,
 } from './nwc-file.js'
 import type { PaymentGuard } from './payment-guard.js'
+import { checkNwcRelays } from './nwc-relays.js'
 
 // --- Per-Identity Wallet Store ---
 
@@ -322,6 +323,7 @@ async function withClient<T>(
   transport: NwcTransport | undefined,
   operation: (client: NwcClient) => Promise<T>,
 ): Promise<T> {
+  checkNwcRelays(nwcUri)
   const client = new NwcClient(nwcUri, { ...(transport ? { transport } : {}) })
   try {
     return await operation(client)
@@ -459,6 +461,7 @@ export async function handleZapListTransactions(
   args: { limit?: number; offset?: number } & NwcArgs,
 ): Promise<{ transactions: NwcTransaction[] }> {
   const uri = requireWallet(args.nwcUri, 'list transactions')
+  checkNwcRelays(uri)
   const client = new NwcTransactionHistoryClient(uri, {
     ...(args.transport ? { transport: args.transport } : {}),
   })

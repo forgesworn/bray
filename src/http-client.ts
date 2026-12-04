@@ -6,8 +6,8 @@
  * leaks on Tor deployments: no callsite needs to remember to use a special
  * helper, and any fetch added in future is covered automatically.
  *
- * For callsites that want explicit timeout / body-size hardening on top,
- * use `brayFetch` from this module.
+ * bray's own fetches go through `brayFetch` (bray-fetch.ts), which decides
+ * who follows a redirect. It is exported here too, for the relay pool.
  */
 
 import {
@@ -16,6 +16,8 @@ import {
   getGlobalDispatcher,
   type Dispatcher,
 } from 'undici'
+
+export { brayFetch } from './bray-fetch.js'
 
 export interface HttpClientConfig {
   /** SOCKS5(h) proxy URL, e.g. `socks5h://127.0.0.1:9050`. If unset, direct. */
@@ -66,16 +68,6 @@ export function resetHttpClient(): void {
 /** True when the global dispatcher has been swapped to a Tor proxy. */
 export function isTorRouted(): boolean {
   return currentDispatcher !== undefined && currentDispatcher !== originalDispatcher
-}
-
-/**
- * Explicit fetch wrapper for callsites that want the Tor guarantee to be
- * obvious at the callsite. Functionally identical to calling global
- * `fetch` after `configureHttpClient` has run — kept as a named export
- * so security-sensitive code can document intent.
- */
-export function brayFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-  return fetch(input, init)
 }
 
 /** Test-only: reset the configured flag so the next configure starts fresh. */

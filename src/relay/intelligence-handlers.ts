@@ -3,6 +3,7 @@ import type { SigningContext } from '../signing-context.js'
 import type { RelayPool } from '../relay-pool.js'
 import { parseRelayTags } from '../nip65.js'
 import { validateRelayUrl, handleRelayInfo } from './handlers.js'
+import { brayFetch } from '../bray-fetch.js'
 
 // ---------------------------------------------------------------------------
 // 1. relay-discover — discover relays used by contacts
@@ -233,7 +234,7 @@ async function compareRelay(
   try {
     const httpUrl = url.replace('wss://', 'https://').replace('ws://', 'http://')
     const start = Date.now()
-    const resp = await fetch(httpUrl, {
+    const resp = await brayFetch(httpUrl, {
       headers: { Accept: 'application/nostr+json' },
       signal: AbortSignal.timeout(5_000),
     })
@@ -434,7 +435,7 @@ export async function handleRelayRecommend(
     candidateUrls.map(async (url) => {
       const httpUrl = url.replace('wss://', 'https://').replace('ws://', 'http://')
       const start = Date.now()
-      const resp = await fetch(httpUrl, {
+      const resp = await brayFetch(httpUrl, {
         headers: { Accept: 'application/nostr+json' },
         signal: AbortSignal.timeout(5_000),
       })
@@ -619,7 +620,7 @@ function scoreRelay(
 export async function fetchNip11Quiet(url: string): Promise<Record<string, unknown> | null> {
   try {
     const httpUrl = url.replace('wss://', 'https://').replace('ws://', 'http://')
-    const resp = await fetch(httpUrl, {
+    const resp = await brayFetch(httpUrl, {
       headers: { Accept: 'application/nostr+json' },
       signal: AbortSignal.timeout(5_000),
     })

@@ -3,6 +3,7 @@ import type { NwcTransport } from '@forgesworn/nwc-kit'
 import { tryDecodeBolt11, verifyPreimage } from 'farrier-kit'
 import { PaymentNotSentError, ServiceError, type ServiceInvoice, type ServiceWallet } from './service.js'
 import { PaymentLimitError, type PaymentGuard } from '../zap/payment-guard.js'
+import { checkNwcRelays } from '../zap/nwc-relays.js'
 
 // The wallet behind the service: the one the operator already configured
 // for `zap-send`, reached as an NWC client.
@@ -29,6 +30,7 @@ export interface UpstreamOptions {
 }
 
 async function withClient<T>(options: UpstreamOptions, run: (client: NwcClient) => Promise<T>): Promise<T> {
+  checkNwcRelays(options.uri)
   const client = new NwcClient(options.uri, { ...(options.transport ? { transport: options.transport } : {}) })
   try {
     return await run(client)

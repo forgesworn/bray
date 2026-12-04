@@ -7,6 +7,7 @@ import type { IdentityContext } from '../context.js'
 import type { RelayPool } from '../relay-pool.js'
 import type { VeilScoring, RingProofReport } from '../veil/scoring.js'
 import type { TrustContext, TrustAssessment } from '../trust-context.js'
+import { brayFetch } from '../bray-fetch.js'
 
 // ---------------------------------------------------------------------------
 // 1. trust-score
@@ -749,7 +750,7 @@ async function checkRelayHealth(
   try {
     const httpUrl = url.replace('wss://', 'https://').replace('ws://', 'http://')
     const start = Date.now()
-    const resp = await fetch(httpUrl, {
+    const resp = await brayFetch(httpUrl, {
       headers: { Accept: 'application/nostr+json' },
       signal: AbortSignal.timeout(3_000),
     })

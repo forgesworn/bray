@@ -5,6 +5,7 @@ import { getConversationKey, encrypt, decrypt } from 'nostr-tools/nip44'
 import type { Event as NostrEvent, Filter } from 'nostr-tools'
 import type { SigningContext } from '../signing-context.js'
 import type { RelayPool } from '../relay-pool.js'
+import { brayFetch } from '../bray-fetch.js'
 
 // --- Decode ---
 
@@ -333,7 +334,7 @@ export function handleFilter(event: NostrEvent, filter: Filter): { matches: bool
  * // [{ number: 1, title: 'Basic protocol flow description' }, ...]
  */
 export async function handleNipList(): Promise<Array<{ number: number; title: string }>> {
-  const response = await fetch('https://raw.githubusercontent.com/nostr-protocol/nips/master/README.md', {
+  const response = await brayFetch('https://raw.githubusercontent.com/nostr-protocol/nips/master/README.md', {
     signal: AbortSignal.timeout(10_000),
   })
   if (!response.ok) throw new Error(`Failed to fetch NIP list: ${response.status}`)
@@ -412,7 +413,7 @@ export async function handleTombstone(
  */
 export async function handleNipShow(number: number): Promise<{ number: number; content: string }> {
   const padded = String(number).padStart(2, '0')
-  const response = await fetch(`https://raw.githubusercontent.com/nostr-protocol/nips/master/${padded}.md`, {
+  const response = await brayFetch(`https://raw.githubusercontent.com/nostr-protocol/nips/master/${padded}.md`, {
     signal: AbortSignal.timeout(10_000),
   })
   if (!response.ok) throw new Error(`NIP-${padded} not found: ${response.status}`)
