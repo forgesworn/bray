@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.15.5 (2026-12-04)
+
+### Bug Fixes
+
+- read relay and fetched URLs back before using them (#186)
+
+
+
 ## 3.15.4 (2026-11-29)
 
 ### Bug Fixes
