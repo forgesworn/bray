@@ -297,6 +297,8 @@ nip05-lookup({ identifier: "bob@example.com" })
 
 The response includes relay hints if the server provides them, which you can use as a starting point for relay discovery.
 
+As NIP-05 requires, bray follows no HTTP redirect from the `/.well-known/nostr.json` endpoint: a document the server has moved is a failed lookup, and a failed verification.
+
 ### Verify a Claimed Identity
 
 Confirm that a pubkey actually controls the claimed NIP-05 address:

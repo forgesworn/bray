@@ -35,7 +35,9 @@ async function fetchNostrJson(identifier: string): Promise<{ localPart: string; 
   const url = `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(localPart)}`
   validatePublicUrl(url)
 
-  const resp = await brayFetch(url, { signal: AbortSignal.timeout(NIP05_TIMEOUT) })
+  // NIP-05: fetchers MUST ignore any HTTP redirect from this endpoint, so a
+  // moved document is a failed answer, as any other status that is not OK
+  const resp = await brayFetch(url, { redirect: 'manual', signal: AbortSignal.timeout(NIP05_TIMEOUT) })
   if (!resp.ok) {
     throw new Error(`NIP-05 fetch failed: ${resp.status} ${resp.statusText}`)
   }

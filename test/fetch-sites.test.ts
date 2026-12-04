@@ -3,7 +3,6 @@ import type { SigningContext } from '../src/signing-context.js'
 import type { RelayPool as RelayPoolType } from '../src/relay-pool.js'
 import { RelayPool } from '../src/relay-pool.js'
 import { handleAdminCall } from '../src/admin/handlers.js'
-import { handleNip05Lookup } from '../src/identity/nip05.js'
 import { clearCredentials, handleMarketplaceCall, handleMarketplaceProbe, storeCredential } from '../src/marketplace/handlers.js'
 import { handleRelayCurl } from '../src/relay/curl.js'
 import { handleRelayInfo, handleRelayList } from '../src/relay/handlers.js'
@@ -90,7 +89,6 @@ const HELPERS: Array<[string, () => Promise<unknown>, string, () => Response]> =
   ['the relay self pubkey fetch', () => new RelayPool({ allowClearnet: true, defaultRelays: [] }, { publish: () => [], querySync: async () => [], destroy: () => {} }).getRelaySelfPubkey(RELAY), 'https://relay.example.com', json({ self: 'ef'.repeat(32) }, 'application/nostr+json')],
   ['relay curl', () => handleRelayCurl(null, { relay: RELAY, path: '/info' }), 'https://relay.example.com/info', json({})],
   ['the NIP-86 admin call', () => handleAdminCall(ctx, { relay: 'https://relay.example.com', method: 'supportedmethods' }), 'https://relay.example.com', json({ result: [] })],
-  ['the NIP-05 document fetch', () => handleNip05Lookup('alice@example.com'), 'https://example.com/.well-known/nostr.json?name=alice', json({ names: { alice: 'ef'.repeat(32) } })],
   ['the marketplace probe', () => handleMarketplaceProbe('https://service.example.com/api'), 'https://service.example.com/api', json({})],
   ['the marketplace call', () => {
     storeCredential('paid', 'macaroon', 'preimage', 'https://service.example.com/challenge')
