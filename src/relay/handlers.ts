@@ -3,6 +3,7 @@ import type { SigningContext } from '../signing-context.js'
 import type { RelayPool, SubscriptionClose } from '../relay-pool.js'
 import type { RelaySet, PublishResult } from '../types.js'
 import { validatePublicUrl } from '../validation.js'
+import { brayFetch } from '../bray-fetch.js'
 
 export interface RelayHealthEntry {
   url: string
@@ -59,7 +60,7 @@ export async function handleRelayList(
       try {
         const httpUrl = url.replace('wss://', 'https://').replace('ws://', 'http://')
         const start = Date.now()
-        const resp = await fetch(httpUrl, {
+        const resp = await brayFetch(httpUrl, {
           headers: { Accept: 'application/nostr+json' },
           signal: AbortSignal.timeout(3000),
         })
@@ -387,7 +388,7 @@ export async function handleRelayInfo(
   validateRelayUrl(url, { allowPrivate: opts.allowPrivateRelays })
 
   const httpUrl = url.replace(/^wss:\/\//, 'https://').replace(/^ws:\/\//, 'http://')
-  const response = await fetch(httpUrl, {
+  const response = await brayFetch(httpUrl, {
     headers: { Accept: 'application/nostr+json' },
     signal: AbortSignal.timeout(10_000),
   })

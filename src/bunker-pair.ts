@@ -29,6 +29,7 @@ import { isOnionUrl, validateRelayScheme } from './validation.js'
 import { webSocketFor } from './ws-safe.js'
 import { guardRelaySends, setAutomaticAuth } from './nostr-tools-guards.js'
 import { errorMessage } from './error-message.js'
+import { hostReadsBack } from './url-readback.js'
 
 /** Saved by `bunker connect` and `bunker pair`; read by loadConfig. */
 export const BUNKER_URI_FILE = 'bunker-uri'
@@ -101,7 +102,7 @@ export async function pairWithNostrConnect(options: PairOptions): Promise<PairRe
     throw new Error('pairing needs at least one relay for the signer to answer on')
   }
   for (const relay of relays) {
-    if (!/^wss?:\/\//i.test(relay)) throw new Error(`not a relay URL: ${relay.slice(0, 128)}`)
+    if (!/^wss?:\/\//i.test(relay) || !hostReadsBack(relay)) throw new Error(`not a relay URL: ${relay.slice(0, 128)}`)
     validateRelayScheme(relay, options.allowPrivateRelays ?? false)
   }
   // With Tor configured, keep to .onion relays unless clearnet is allowed,

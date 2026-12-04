@@ -4,6 +4,7 @@ import { validatePublicUrl } from '../validation.js'
 import type { SigningContext } from '../signing-context.js'
 import type { RelayPool } from '../relay-pool.js'
 import type { PublishResult } from '../types.js'
+import { brayFetch } from '../bray-fetch.js'
 
 // 100 MiB cap on every inbound upload path — filePath, data, or sourceUrl
 // fetch. Keeps an attacker-chosen source from amplifying nostr-bray into a
@@ -88,7 +89,7 @@ export async function handleBlossomUpload(
   const authHeader = `Nostr ${Buffer.from(JSON.stringify(authEvent)).toString('base64')}`
   const serverUrl = args.server.replace(/\/$/, '')
 
-  const response = await fetch(`${serverUrl}/upload`, {
+  const response = await brayFetch(`${serverUrl}/upload`, {
     method: 'PUT',
     headers: {
       Authorization: authHeader,
@@ -112,7 +113,7 @@ export async function handleBlossomList(
 ): Promise<BlobDescriptor[]> {
   validatePublicUrl(args.server)
   const serverUrl = args.server.replace(/\/$/, '')
-  const response = await fetch(`${serverUrl}/list/${args.pubkeyHex}`, {
+  const response = await brayFetch(`${serverUrl}/list/${args.pubkeyHex}`, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(10_000),
   })
@@ -127,7 +128,7 @@ export async function handleBlossomDownload(
 ): Promise<{ data: Uint8Array; contentType: string }> {
   validatePublicUrl(args.server)
   const serverUrl = args.server.replace(/\/$/, '')
-  const response = await fetch(`${serverUrl}/${args.sha256}`, {
+  const response = await brayFetch(`${serverUrl}/${args.sha256}`, {
     signal: AbortSignal.timeout(30_000),
   })
 
@@ -159,7 +160,7 @@ export async function handleBlossomDelete(
   const authHeader = `Nostr ${Buffer.from(JSON.stringify(authEvent)).toString('base64')}`
   const serverUrl = args.server.replace(/\/$/, '')
 
-  const response = await fetch(`${serverUrl}/${args.sha256}`, {
+  const response = await brayFetch(`${serverUrl}/${args.sha256}`, {
     method: 'DELETE',
     headers: { Authorization: authHeader },
     signal: AbortSignal.timeout(10_000),
@@ -210,7 +211,7 @@ export async function handleBlossomMirror(
 
   if (args.sourceUrl) {
     validatePublicUrl(args.sourceUrl)
-    const resp = await fetch(args.sourceUrl, { signal: AbortSignal.timeout(30_000) })
+    const resp = await brayFetch(args.sourceUrl, { signal: AbortSignal.timeout(30_000) })
     if (!resp.ok) throw new Error(`Failed to fetch source: ${resp.status}`)
     // Reject obvious oversize before reading the body.
     const declared = Number.parseInt(resp.headers.get('content-length') ?? '', 10)
@@ -301,7 +302,7 @@ export async function handleBlossomCheck(
   const url = `${serverUrl}/${args.sha256}`
 
   // HEAD request to check existence
-  const headResp = await fetch(url, {
+  const headResp = await brayFetch(url, {
     method: 'HEAD',
     signal: AbortSignal.timeout(10_000),
   })
@@ -322,7 +323,7 @@ export async function handleBlossomCheck(
 
   // Optionally download and verify hash
   if (args.verify) {
-    const getResp = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    const getResp = await brayFetch(url, { signal: AbortSignal.timeout(30_000) })
     if (getResp.ok) {
       const data = new Uint8Array(await getResp.arrayBuffer())
       const actualHash = createHash('sha256').update(data).digest('hex')
@@ -441,7 +442,7 @@ export async function handleBlossomVerify(
           return { url, alive: false, error: 'Private or invalid URL' }
         }
 
-        const resp = await fetch(url, {
+        const resp = await brayFetch(url, {
           method: 'HEAD',
           signal: AbortSignal.timeout(10_000),
         })
@@ -458,7 +459,7 @@ export async function handleBlossomVerify(
           const hashMatch = url.match(/\/([0-9a-f]{64})(?:\.[a-z]+)?(?:\?|$)/i)
           if (hashMatch) {
             const expectedHash = hashMatch[1].toLowerCase()
-            const getResp = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+            const getResp = await brayFetch(url, { signal: AbortSignal.timeout(30_000) })
             if (getResp.ok) {
               const data = new Uint8Array(await getResp.arrayBuffer())
               const actualHash = createHash('sha256').update(data).digest('hex')

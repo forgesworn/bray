@@ -3,6 +3,7 @@ import type { SigningContext } from '../signing-context.js'
 import type { RelayPool } from '../relay-pool.js'
 import type { PublishResult } from '../types.js'
 import { validatePublicUrl } from '../validation.js'
+import { brayFetch } from '../bray-fetch.js'
 
 /** Kind 31402 — parameterised replaceable event for L402 service announcements */
 export const L402_ANNOUNCE_KIND = 31402
@@ -421,7 +422,7 @@ export async function handleMarketplaceProbe(
 ): Promise<ProbeResult> {
   validatePublicUrl(url)
 
-  const response = await fetch(url, {
+  const response = await brayFetch(url, {
     method,
     signal: AbortSignal.timeout(15_000),
   })
@@ -583,7 +584,7 @@ export async function handleMarketplaceCall(
     Authorization: authHeader,
   }
 
-  const response = await fetch(args.url, {
+  const response = await brayFetch(args.url, {
     method: args.method ?? 'GET',
     headers,
     body: args.body,

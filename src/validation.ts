@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { resolve, sep } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
+import { readBackError } from './url-readback.js'
 
 /** 64-character lowercase hex string (pubkey or event ID) */
 export const hexId = z.string().regex(/^[0-9a-f]{64}$/, 'Must be a 64-character hex string')
@@ -180,6 +181,8 @@ function isDottedIpv4(host: string): boolean {
  * IPv4-mapped IPv6 (::ffff:), IPv6 ULA (fc00::/7), IPv6 link-local (fe80::/10),
  * cloud metadata endpoints, *.local / *.internal / *.localhost reserved TLDs,
  * and integer/hex/octal-obfuscated hostnames that could resolve to private IPs.
+ * A URL whose host the URL parser writes in a form it cannot read back is
+ * refused as malformed.
  *
  * Does NOT perform DNS resolution — rebinding attacks remain possible if the
  * caller later fetches by hostname. Callers on sensitive paths should resolve
@@ -190,6 +193,10 @@ export function validatePublicUrl(url: string): void {
   try {
     parsed = new URL(url)
   } catch {
+    throw new Error('URL is malformed')
+  }
+  // A host the URL parser writes in a form it cannot read back is malformed too
+  if (readBackError(parsed) !== undefined) {
     throw new Error('URL is malformed')
   }
 

@@ -24,6 +24,7 @@ import type { PublicIdentity, SignFn } from './types.js'
 import type { SigningContext } from './signing-context.js'
 import { readStateFile, writeStateFile } from './state.js'
 import { errorMessage } from './error-message.js'
+import { relayHostReadsBack } from './url-readback.js'
 
 
 /** Bound the NIP-46 connect handshake. nostr-tools' BunkerSigner has no
@@ -103,6 +104,12 @@ export function parseBunkerUri(uri: string): BunkerConfig {
   }
   if (relays.length === 0) {
     throw new Error('Invalid bunker URI: missing relay parameter(s)')
+  }
+  // The signer app writes the relays: one whose host the URL parser cannot
+  // read back is refused, as the relay pool refuses one
+  const unreadable = relays.find(relay => !relayHostReadsBack(relay))
+  if (unreadable !== undefined) {
+    throw new Error(`Invalid bunker URI: malformed relay URL ${unreadable.slice(0, 128)}`)
   }
   return { pubkey, relays, connectSecret }
 }

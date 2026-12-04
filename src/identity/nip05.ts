@@ -1,4 +1,5 @@
 import { validatePublicUrl } from '../validation.js'
+import { brayFetch } from '../bray-fetch.js'
 
 export interface Nip05LookupResult {
   pubkey: string
@@ -34,7 +35,7 @@ async function fetchNostrJson(identifier: string): Promise<{ localPart: string; 
   const url = `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(localPart)}`
   validatePublicUrl(url)
 
-  const resp = await fetch(url, { signal: AbortSignal.timeout(NIP05_TIMEOUT) })
+  const resp = await brayFetch(url, { signal: AbortSignal.timeout(NIP05_TIMEOUT) })
   if (!resp.ok) {
     throw new Error(`NIP-05 fetch failed: ${resp.status} ${resp.statusText}`)
   }

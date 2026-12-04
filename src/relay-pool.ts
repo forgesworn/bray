@@ -2,6 +2,7 @@ import type { Event as NostrEvent, EventTemplate, Filter } from 'nostr-tools'
 import type { AbstractRelay } from 'nostr-tools/abstract-relay'
 import type { PublishResult, RelaySet } from './types.js'
 import { validatePublicUrl, validateRelayScheme } from './validation.js'
+import { hostReadsBack } from './url-readback.js'
 import { brayFetch } from './http-client.js'
 import { guardRelaySends, isConnectionFailure, setAutomaticAuth, type ChallengeSigner } from './nostr-tools-guards.js'
 import { errorMessage } from './error-message.js'
@@ -251,7 +252,7 @@ export class RelayPool {
     // getRelays() for any npub without an explicit relay set, bypassing the
     // per-identity checks.
     for (const url of config.defaultRelays) {
-      if (!/^wss?:\/\//i.test(url) || url.length > 512) {
+      if (!/^wss?:\/\//i.test(url) || url.length > 512 || !hostReadsBack(url)) {
         throw new Error(`Invalid default relay URL: ${url.slice(0, 128)}`)
       }
       validateRelayScheme(url, this.allowPrivateRelays)
@@ -331,9 +332,10 @@ export class RelayPool {
     // inject a loopback or cloud-metadata URL when Tor is off. When
     // allowPrivateRelays is explicitly set (BRAY_ALLOW_PRIVATE_RELAYS=1),
     // only the scheme/length guard runs — used for local development against
-    // the in-memory test relay.
+    // the in-memory test relay. A host the URL parser cannot read back is
+    // refused in every mode.
     for (const url of allUrls) {
-      if (!/^wss?:\/\//i.test(url) || url.length > 512) {
+      if (!/^wss?:\/\//i.test(url) || url.length > 512 || !hostReadsBack(url)) {
         throw new Error(`Invalid relay URL: ${url.slice(0, 128)}`)
       }
       // Block plaintext ws:// to clearnet — onion services and local dev are exempt.
@@ -981,10 +983,10 @@ export class RelayPool {
     }
   }
 
-  /** Apply the same SSRF, scheme, and Tor rules to every explicit relay operation. */
+  /** Apply the same SSRF, scheme, read-back and Tor rules to every explicit relay operation. */
   #validateDirectRelays(relays: string[]): void {
     for (const url of relays) {
-      if (!/^wss?:\/\//i.test(url) || url.length > 512) {
+      if (!/^wss?:\/\//i.test(url) || url.length > 512 || !hostReadsBack(url)) {
         throw new Error(`Invalid relay URL: ${url.slice(0, 128)}`)
       }
       validateRelayScheme(url, this.allowPrivateRelays)

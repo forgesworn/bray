@@ -20,6 +20,7 @@ import { guardRelaySends, isConnectionFailure, setAutomaticAuth } from './nostr-
 import type { Event as NostrEvent, EventTemplate } from 'nostr-tools'
 import type { IdentityContext } from './context.js'
 import { readStateFile, readStateFileStrict, writeStateFile } from './state.js'
+import { relayHostReadsBack } from './url-readback.js'
 
 
 export interface BunkerOptions {
@@ -90,6 +91,9 @@ export interface BunkerInstance {
 
 export function startBunker(opts: BunkerOptions): BunkerInstance {
   const { ctx, relays, quiet } = opts
+  for (const url of relays) {
+    if (!relayHostReadsBack(url)) throw new Error(`Invalid relay URL: ${url.slice(0, 128)}`)
+  }
   const log = quiet ? () => {} : (...args: unknown[]) => console.error('[bunker]', ...args)
 
   // Bunker keypair — must be computed first so we can load persisted approvals

@@ -6,6 +6,7 @@
  */
 
 import type { SigningContext } from '../signing-context.js'
+import { brayFetch } from '../bray-fetch.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -99,7 +100,7 @@ export async function handleRelayCurl(
     headers['Authorization'] = await buildNip98Header(ctx, url, method, payloadHash)
   }
 
-  const response = await fetch(url, {
+  const response = await brayFetch(url, {
     method,
     headers,
     body: opts.body ?? undefined,
