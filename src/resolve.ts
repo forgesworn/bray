@@ -12,6 +12,28 @@ import { handleNip05Lookup } from './identity/nip05.js'
 
 const HEX_64 = /^[0-9a-f]{64}$/
 
+/**
+ * A name as the user gave it: compatibility-normalised, so look-alike at signs
+ * (U+FF20, U+FE6B) read as `@`, and trimmed.
+ */
+export function givenName(input: string): string {
+  return input.normalize('NFKC').trim()
+}
+
+/** Whether a given name is a NIP-05 address, which resolves only through its document. */
+export function isNip05Address(given: string): boolean {
+  return givenName(given).includes('@')
+}
+
+/**
+ * A name as the user gave it, ready to resolve. Only an address is normalised
+ * (so look-alike at signs read as `@`); a plain name is matched exactly as
+ * written, as it is stored, and only trimmed.
+ */
+export function nameToResolve(input: string): string {
+  return isNip05Address(input) ? givenName(input) : input.trim()
+}
+
 export type ResolvedVia = 'hex' | 'npub' | 'nprofile' | 'nip05' | 'name'
 
 export interface ResolvedRecipient {

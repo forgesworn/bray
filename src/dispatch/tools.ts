@@ -4,7 +4,8 @@ import type { ToolDeps } from '../identity/tools.js'
 import { toolResponse } from '../tool-response.js'
 import * as fmt from '../format.js'
 import { loadIdentities } from './identities.js'
-import { resolveRecipient } from '../resolve.js'
+import { npubEncode } from 'nostr-tools/nip19'
+import { isNip05Address, nameToResolve, resolveRecipient } from '../resolve.js'
 import {
   handleDispatchSend,
   handleDispatchCheck,
@@ -62,13 +63,14 @@ export function registerDispatchTools(server: McpServer, deps: ToolDeps & { disp
       output: z.enum(['json', 'human']).default('json').describe('Response format'),
     },
     annotations: { readOnlyHint: false },
-  }, async ({ to, type, prompt, repos, branch_from, context_id, depth, depends_on, output }) => {
+  }, async ({ to: toGiven, type, prompt, repos, branch_from, context_id, depth, depends_on, output }) => {
+    const to = nameToResolve(toGiven)
     let resolved: Awaited<ReturnType<typeof resolveRecipient>>
     try {
       resolved = await resolveRecipient(to, identities)
     } catch (resolveErr: any) {
       // A NIP-05 address resolves only through its NIP-05 document
-      if (to.includes('@')) throw resolveErr
+      if (isNip05Address(to)) throw resolveErr
       // NIP-89 capability discovery fallback — search for agents by name
       const cards = await handleCapabilityDiscover(deps.pool, deps.ctx.activeNpub, {})
       const matches = cards.filter(c =>
@@ -76,9 +78,10 @@ export function registerDispatchTools(server: McpServer, deps: ToolDeps & { disp
         c.slug.toLowerCase() === to.toLowerCase()
       )
       if (matches.length === 1) {
-        resolved = { pubkeyHex: matches[0].pubkey, resolvedVia: 'name' as const, displayName: matches[0].name }
+        // Reported by the name that was given: a card names itself freely
+        resolved = { pubkeyHex: matches[0].pubkey, resolvedVia: 'name' as const, displayName: to }
       } else if (matches.length > 1) {
-        const list = matches.map(c => `  - ${c.name} (${c.pubkey.slice(0, 12)}…)`).join('\n')
+        const list = matches.map(c => `  - ${npubEncode(c.pubkey)}`).join('\n')
         throw new Error(`Multiple NIP-89 capability cards match "${to}":\n${list}\nSpecify a pubkey or npub to disambiguate.`)
       } else {
         throw resolveErr
