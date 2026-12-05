@@ -27,9 +27,14 @@ const NIP05_TIMEOUT = 5_000
 const NIP05_MAX_SIZE = 256 * 1024 // 256 KB
 
 async function fetchNostrJson(identifier: string): Promise<{ localPart: string; domain: string; json: Nip05Response }> {
-  const [localPart, domain] = identifier.split('@')
-  if (!localPart || !domain) {
+  const [localPart, domain, extra] = identifier.split('@', 3)
+  if (!localPart || !domain || extra !== undefined) {
     throw new Error('Invalid NIP-05 identifier: expected user@domain format')
+  }
+
+  const bracketed = domain.startsWith('[') && domain.endsWith(']')
+  if (/[\s\u0000-\u001f\u007f/\\?#%]/u.test(domain) || (!bracketed && domain.includes(':'))) {
+    throw new Error('Invalid NIP-05 domain: expected a bare host')
   }
 
   const url = `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(localPart)}`

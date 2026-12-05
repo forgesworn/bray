@@ -58,6 +58,14 @@ describe('dispatch-send recipient resolution', () => {
 
   const answering = (response: () => Response) => vi.stubGlobal('fetch', async () => response())
 
+  it('requires a non-blank recipient name before discovery', async () => {
+    pool.query.mockResolvedValue([])
+
+    await expect(send({ to: ' \t ' })).rejects.toThrow('Recipient name is required')
+    expect(pool.query).not.toHaveBeenCalled()
+    expect(handlers.send).not.toHaveBeenCalled()
+  })
+
   it('refuses a NIP-05 recipient whose document answers 404, and sends nothing', async () => {
     answering(() => new Response(null, { status: 404, statusText: 'Not Found' }))
 

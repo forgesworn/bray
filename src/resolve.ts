@@ -31,7 +31,9 @@ export function isNip05Address(given: string): boolean {
  * written, as it is stored, and only trimmed.
  */
 export function nameToResolve(input: string): string {
-  return isNip05Address(input) ? givenName(input) : input.trim()
+  const trimmed = input.trim()
+  if (!trimmed) throw new Error('Recipient name is required')
+  return isNip05Address(trimmed) ? givenName(trimmed) : trimmed
 }
 
 export type ResolvedVia = 'hex' | 'npub' | 'nprofile' | 'nip05' | 'name'
@@ -48,8 +50,8 @@ export interface ResolvedRecipient {
  *
  * Resolution order:
  * 1. 64-char hex string → direct passthrough
- * 2. npub1… / nprofile1… → NIP-19 decode
- * 3. contains @ → NIP-05 HTTP lookup
+ * 2. contains @ → NIP-05 HTTP lookup
+ * 3. npub1… / nprofile1… → NIP-19 decode
  * 4. Plain name → search the provided name map (e.g. dispatch identities)
  *
  * Throws if the identifier cannot be resolved.
@@ -66,7 +68,14 @@ export async function resolveRecipient(
     return { pubkeyHex: trimmed, resolvedVia: 'hex', displayName: name }
   }
 
-  // 2. NIP-19 (npub, nprofile — strip nostr: prefix if present)
+  // 2. NIP-05 (contains @)
+  if (trimmed.includes('@')) {
+    const result = await handleNip05Lookup(trimmed)
+    const name = knownNames ? reverseLookup(knownNames, result.pubkey) : undefined
+    return { pubkeyHex: result.pubkey, resolvedVia: 'nip05', displayName: name ?? trimmed }
+  }
+
+  // 3. NIP-19 (npub, nprofile — strip nostr: prefix if present)
   const cleaned = trimmed.replace(/^nostr:/, '')
   if (cleaned.startsWith('npub1') || cleaned.startsWith('nprofile1')) {
     const decoded = decode(cleaned)
@@ -83,13 +92,6 @@ export async function resolveRecipient(
       displayName: name,
       relayHints: relayHints?.length ? relayHints : undefined,
     }
-  }
-
-  // 3. NIP-05 (contains @)
-  if (trimmed.includes('@')) {
-    const result = await handleNip05Lookup(trimmed)
-    const name = knownNames ? reverseLookup(knownNames, result.pubkey) : undefined
-    return { pubkeyHex: result.pubkey, resolvedVia: 'nip05', displayName: name ?? trimmed }
   }
 
   // 4. Name lookup

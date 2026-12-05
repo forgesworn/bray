@@ -64,6 +64,28 @@ describe('dm-by-name recipient resolution', () => {
     expect(dm.send).not.toHaveBeenCalled()
   })
 
+  it.each(['npub1fan', 'nprofile1reader'])('resolves an address with a NIP-19-like local part: %s', async (localPart) => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ names: { [localPart]: DOCUMENT_KEY } })))
+    vi.stubGlobal('fetch', fetch)
+
+    const out = await byName({ name: localPart + '@example.com' })
+
+    expect(fetch).toHaveBeenCalledWith(
+      'https://example.com/.well-known/nostr.json?name=' + localPart,
+      expect.objectContaining({ redirect: 'manual' }),
+    )
+    expect(dm.search).not.toHaveBeenCalled()
+    expect(JSON.parse(out.content[0].text)).toMatchObject({ recipientPubkey: DOCUMENT_KEY })
+  })
+
+  it('requires a non-blank recipient name before searching contacts', async () => {
+    dm.search.mockResolvedValue([])
+
+    await expect(byName({ name: ' \t ' })).rejects.toThrow('Recipient name is required')
+    expect(dm.search).not.toHaveBeenCalled()
+    expect(dm.send).not.toHaveBeenCalled()
+  })
+
   it('still matches a contact by a plain display name', async () => {
     dm.search.mockResolvedValue([contact()])
     const fetched = vi.fn()
