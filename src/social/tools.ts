@@ -414,43 +414,24 @@ export function registerSocialTools(server: McpServer, deps: ToolDeps): void {
   })
 
   server.registerTool('feed-by-name', {
-    description: 'Fetch recent posts by a contact, searching by name instead of pubkey. Returns an error if zero or multiple contacts match.',
+    description: 'Fetch recent posts by someone, searching by name instead of pubkey. A plain name is matched against your contacts; a name that is a NIP-05 address ("user@domain") is resolved only through its NIP-05 document and is refused when the document does not resolve, so it can reach someone who is not a contact; a petname containing "@" is read as an address. The result names the person by the name you gave and their npub. Returns an error if zero or multiple contacts match.',
     inputSchema: {
-      name: z.string().describe('Contact name to search for (case insensitive)'),
+      name: z.string().describe('Name to look up: a plain name is matched against your contacts (name, display_name, nip05, petname — case insensitive), or a NIP-05 address ("user@domain") is resolved only through its document'),
       since: z.number().optional().describe('Unix timestamp — only fetch posts after this time'),
       limit: z.number().int().min(1).max(100).default(20).describe('Max posts to return'),
       output: z.enum(['json', 'human']).default('human').describe('Response format'),
     },
     annotations: { readOnlyHint: true },
-  }, async ({ name, since, limit, output }) => {
-    const matches = await handleContactsSearch(
-      deps.pool, deps.ctx.activeNpub, deps.ctx.activePublicKeyHex, name,
-    )
+  }, async ({ name: nameGiven, since, limit, output }) => {
+    const target = await findByName(nameGiven, 'Be more specific.')
+    if ('error' in target) return target.error
 
-    if (matches.length === 0) {
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify({
-          error: `No contact found matching "${name}".`,
-        }, null, 2) }],
-      }
-    }
-    if (matches.length > 1) {
-      const names = matches.map(m => m.displayName || m.name || m.pubkey.slice(0, 12) + '...')
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify({
-          error: `Multiple contacts match "${name}": ${names.join(', ')}. Be more specific.`,
-          matches: matches.map(m => ({ pubkey: m.pubkey, name: m.name, displayName: m.displayName })),
-        }, null, 2) }],
-      }
-    }
-
-    const contact = matches[0]
-    const feed = await handleFeed(deps.ctx, deps.pool, { authors: [contact.pubkey], since, limit })
+    const feed = await handleFeed(deps.ctx, deps.pool, { authors: [target.pubkey], since, limit })
     return toolResponse(
-      { contact: { name: contact.displayName || contact.name, pubkey: contact.pubkey }, posts: feed },
+      { contact: { name: target.given, npub: npubEncode(target.pubkey), pubkey: target.pubkey }, posts: feed },
       output,
       (data: any) => {
-        const header = `Posts by ${data.contact.name ?? data.contact.pubkey.slice(0, 12) + '...'}:`
+        const header = `Posts by ${data.contact.name}:`
         if (data.posts.length === 0) return `${header}\n  No posts found.`
         return `${header}\n${fmt.formatFeed(data.posts)}`
       },
@@ -458,38 +439,19 @@ export function registerSocialTools(server: McpServer, deps: ToolDeps): void {
   })
 
   server.registerTool('profile-by-name', {
-    description: 'Look up a contact\'s full profile by name — no pubkey needed. Searches your contacts and returns the kind 0 profile for the match.',
+    description: 'Look up a full profile by name — no pubkey needed. A plain name is matched against your contacts and returns the kind 0 profile for the match; a name that is a NIP-05 address ("user@domain") is resolved only through its NIP-05 document and is refused when the document does not resolve, so it can reach someone who is not a contact. A petname containing "@" is read as an address.',
     inputSchema: {
-      name: z.string().describe('Contact name to search for (case insensitive)'),
+      name: z.string().describe('Name to look up: a plain name is matched against your contacts (name, display_name, nip05, petname — case insensitive), or a NIP-05 address ("user@domain") is resolved only through its document'),
       output: z.enum(['json', 'human']).default('human').describe('Response format'),
     },
     annotations: { readOnlyHint: true },
-  }, async ({ name, output }) => {
-    const matches = await handleContactsSearch(
-      deps.pool, deps.ctx.activeNpub, deps.ctx.activePublicKeyHex, name,
-    )
+  }, async ({ name: nameGiven, output }) => {
+    const target = await findByName(nameGiven, 'Be more specific.')
+    if ('error' in target) return target.error
 
-    if (matches.length === 0) {
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify({
-          error: `No contact found matching "${name}".`,
-        }, null, 2) }],
-      }
-    }
-    if (matches.length > 1) {
-      const names = matches.map(m => m.displayName || m.name || m.pubkey.slice(0, 12) + '...')
-      return {
-        content: [{ type: 'text' as const, text: JSON.stringify({
-          error: `Multiple contacts match "${name}": ${names.join(', ')}. Be more specific.`,
-          matches: matches.map(m => ({ pubkey: m.pubkey, name: m.name, displayName: m.displayName })),
-        }, null, 2) }],
-      }
-    }
-
-    const contact = matches[0]
-    const profile = await handleSocialProfileGet(deps.pool, deps.ctx.activeNpub, contact.pubkey)
+    const profile = await handleSocialProfileGet(deps.pool, deps.ctx.activeNpub, target.pubkey)
     return toolResponse(
-      { ...profile, _pubkey: contact.pubkey },
+      { ...profile, _pubkey: target.pubkey },
       output,
       (data: any) => {
         const { _pubkey, ...fields } = data
