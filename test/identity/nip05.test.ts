@@ -45,6 +45,22 @@ describe('handleNip05Lookup', () => {
     await expect(handleNip05Lookup('noatsign')).rejects.toThrow(/user@domain/)
   })
 
+  it.each([
+    ['path', 'bob@example.com/'],
+    ['query', 'bob@example.com?'],
+    ['fragment', 'bob@example.com#'],
+    ['port', 'bob@example.com:443'],
+    ['escaped hostname', 'bob@ex%61mple.com'],
+    ['whitespace', 'bob@exam\tple.com'],
+    ['extra separator', 'bob@example.com@'],
+  ])('requires a bare host before fetching the document: %s', async (_part, identifier) => {
+    const fetch = vi.fn().mockRejectedValue(new Error('unexpected NIP-05 request'))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(handleNip05Lookup(identifier)).rejects.toThrow(/Invalid NIP-05/)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('throws when name not found', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: () => JSON.stringify({ names: {} }) }))
     await expect(handleNip05Lookup('ghost@example.com')).rejects.toThrow(/No pubkey/)

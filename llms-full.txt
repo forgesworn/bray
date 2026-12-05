@@ -168,7 +168,7 @@ Set kind 0 profile for the active identity. Warns if profile exists.
 - Safety guard: returns diff + warning if existing profile found
 
 #### profile-by-name
-Look up a contact's full profile by name -- no pubkey needed.
+Look up a full profile by name -- no pubkey needed. A plain name is matched against your contacts (name, display_name, nip05, petname); a name that is a NIP-05 address (user@domain) is resolved only through its NIP-05 document, so it can reach someone who is not a contact, and is refused when the document does not resolve. A petname containing "@" is read as an address.
 - Input: name (string), output ("json" | "human", default "human")
 
 #### social-notifications
@@ -182,7 +182,7 @@ Fetch kind 1 text note feed.
 - Smart default: trust: "strict" hides posts from authors with no trusted endorsement (follows and trusted publishers pass)
 
 #### feed-by-name
-Fetch recent posts by a contact, searching by name instead of pubkey.
+Fetch recent posts by someone, searching by name instead of pubkey. A plain name is matched against your contacts (name, display_name, nip05, petname); a name that is a NIP-05 address (user@domain) is resolved only through its NIP-05 document, so it can reach someone who is not a contact, and is refused when the document does not resolve. A petname containing "@" is read as an address. The result names the person by the name you gave and their npub.
 - Input: name (string), since (optional), limit (default 20), output
 
 #### hashtag-feed
@@ -220,7 +220,7 @@ Read direct messages addressed to the active identity. Decrypts NIP-17 and NIP-0
 - Smart default: each message includes senderTrustScore
 
 #### dm-by-name
-Send an encrypted DM to a contact by name -- no pubkey needed.
+Send an encrypted DM by name -- no pubkey needed. A plain name is matched against your contacts (name, display_name, nip05, petname); a name that is a NIP-05 address (user@domain) is resolved only through its NIP-05 document, so it can reach someone who is not a contact, and is refused when the document does not resolve. A petname containing "@" is read as an address. The result names the recipient by the name you gave and their npub.
 - Input: name (string), message (string), nip04 (default false)
 
 #### dm-conversation
