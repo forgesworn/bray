@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.15.7 (2026-12-05)
+
+### Bug Fixes
+
+- resolve and report NIP-05 recipients consistently
+
+
+
 ## 3.15.6 (2026-12-04)
 
 ### Bug Fixes
