@@ -4,6 +4,7 @@ import type { RelayPool, SubscriptionClose } from '../relay-pool.js'
 import type { RelaySet, PublishResult } from '../types.js'
 import { validatePublicUrl } from '../validation.js'
 import { brayFetch } from '../bray-fetch.js'
+import { readLatestList, type RefusedRelay } from '../list-read.js'
 
 export interface RelayHealthEntry {
   url: string
@@ -83,6 +84,8 @@ export async function handleRelayList(
  *   (`'read'` | `'write'`; omit for both).
  * @param args.confirm - Set to `true` to overwrite an existing relay list. When `false` (default)
  *   and a list already exists, the event is built but not published and `warning` is populated.
+ *   If the existing list could not be read from enough relays, nothing is signed and `warning` and `refused` are set (unless confirm is true).
+ *   `published` is true only if at least one relay accepted the event; `publish` carries the per-relay outcome.
  * @returns An object containing the signed `event`, a `published` boolean, the raw `publish`
  *   result from the pool (when published), and an optional `warning` string when a pre-existing
  *   list was found and `confirm` was not set.
@@ -100,15 +103,24 @@ export async function handleRelaySet(
   ctx: SigningContext,
   pool: RelayPool,
   args: { relays: RelayEntry[]; confirm?: boolean },
-): Promise<{ event: NostrEvent; published: boolean; publish?: PublishResult; warning?: string }> {
+): Promise<{ event?: NostrEvent; published: boolean; publish?: PublishResult; warning?: string; refused?: RefusedRelay[] }> {
   // Reject malformed or private-network URLs before publishing or reconfiguring
   for (const r of args.relays) validateRelayUrl(r.url)
 
-  // Check for existing relay list
-  const existing = await pool.query(ctx.activeNpub, {
-    kinds: [10002],
-    authors: [ctx.activePublicKeyHex],
+  // Check for an existing relay list. Without confirm, a list that could not be
+  // read is not taken to be absent: nothing is signed or published.
+  const read = await readLatestList(pool, {
+    npub: ctx.activeNpub,
+    pubkeyHex: ctx.activePublicKeyHex,
+    kind: 10002,
   })
+  if (read.status === 'unknown' && !args.confirm) {
+    return {
+      published: false,
+      warning: 'Could not check whether a relay list already exists (no answer from enough relays), so nothing was published. Retry, or set confirm: true to publish without checking.',
+      refused: read.refused,
+    }
+  }
 
   // Build r-tags
   const tags: string[][] = args.relays.map(r => {
@@ -124,7 +136,7 @@ export async function handleRelaySet(
     content: '',
   })
 
-  if (existing.length > 0 && !args.confirm) {
+  if (read.status === 'found' && !args.confirm) {
     return {
       event,
       published: false,
@@ -134,10 +146,20 @@ export async function handleRelaySet(
 
   const publish = await pool.publish(ctx.activeNpub, event)
 
+  // Published only if at least one relay accepted the event.
+  if (publish.accepted.length === 0) {
+    return {
+      event,
+      published: false,
+      publish,
+      warning: 'No relay accepted the relay list, so it was not published. See publish.errors.',
+    }
+  }
+
   // Reconfigure the pool with the new relay set
-  const read = args.relays.filter(r => !r.mode || r.mode === 'read').map(r => r.url)
+  const readRelays = args.relays.filter(r => !r.mode || r.mode === 'read').map(r => r.url)
   const write = args.relays.filter(r => !r.mode || r.mode === 'write').map(r => r.url)
-  pool.reconfigure(ctx.activeNpub, { read, write })
+  pool.reconfigure(ctx.activeNpub, { read: readRelays, write })
 
   return { event, published: true, publish }
 }

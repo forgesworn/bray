@@ -6,6 +6,7 @@ import type { VeilScoring } from '../veil/scoring.js'
 import { assertEventSemanticallyValid } from '../event-validation/validator.js'
 import type { EventValidationMode, EventValidationResult } from '../event-validation/validator.js'
 import { minePow, type MinePowResult } from '../event/pow.js'
+import { readLatestList, listUnreadable, type ListUnreadableWarning, type RefusedRelay } from '../list-read.js'
 
 export interface PostResult {
   event: NostrEvent
@@ -20,6 +21,9 @@ export interface ReplyResult extends PostResult {
   trustWarning?: string
   authorTrustScore?: number
 }
+
+const CONTACT_LIST = 'contact list'
+const READ_HINT = 'Retry, or pass explicit relays.'
 
 export interface ContactGuardWarning {
   guarded: true
@@ -252,6 +256,10 @@ export interface ProfileSetResult {
   event?: NostrEvent
   warning?: string
   diff?: Record<string, { old: unknown; new: unknown }>
+  /** Per-relay outcome of the publish, present when an event was published. */
+  publish?: PublishResult
+  /** Relays that refused or could not be reached when the current profile was read. */
+  refused?: RefusedRelay[]
 }
 
 /**
@@ -280,25 +288,24 @@ export async function handleSocialProfileSet(
   pool: RelayPool,
   args: { profile: Record<string, unknown>; confirm?: boolean; relays?: string[] },
 ): Promise<ProfileSetResult> {
-  // Check for existing profile
-  const existing = await pool.query(ctx.activeNpub, {
-    kinds: [0],
-    authors: [ctx.activePublicKeyHex],
+  // Check for existing profile. An unreadable profile is not an absent one:
+  // without confirm, publishing then would overwrite a profile we cannot see.
+  const read = await readLatestList(pool, {
+    npub: ctx.activeNpub,
+    pubkeyHex: ctx.activePublicKeyHex,
+    kind: 0,
+    relays: args.relays,
   })
+  if (read.status === 'unknown' && !args.confirm) {
+    const { warning, refused } = listUnreadable('profile', read.refused, READ_HINT)
+    return { published: false, warning, refused }
+  }
 
-  // Relays SHOULD honour the authors filter, but a hostile or buggy relay can
-  // return events from any pubkey. Filtering here prevents another identity's
-  // kind-0 being surfaced in the diff preview (cross-identity content leak).
-  const ownEvents = existing.filter(e => e.pubkey === ctx.activePublicKeyHex)
-
-  if (ownEvents.length > 0 && !args.confirm) {
+  if (read.status === 'found' && !args.confirm) {
     // Build diff
     let oldProfile: Record<string, unknown> = {}
     try {
-      const best = ownEvents.reduce((a: NostrEvent, b: NostrEvent) =>
-        b.created_at > a.created_at ? b : a
-      )
-      oldProfile = JSON.parse(best.content)
+      oldProfile = JSON.parse(read.event.content)
     } catch { /* ignore */ }
 
     const diff: Record<string, { old: unknown; new: unknown }> = {}
@@ -328,13 +335,12 @@ export async function handleSocialProfileSet(
     tags: [],
     content: JSON.stringify(args.profile),
   })
-  if (args.relays?.length) {
-    await pool.publishDirect(args.relays, event)
-  } else {
-    await pool.publish(ctx.activeNpub, event)
-  }
+  const publish = args.relays?.length
+    ? await pool.publishDirect(args.relays, event)
+    : await pool.publish(ctx.activeNpub, event)
 
-  return { published: true, event }
+  // Report what the relays did: published only if at least one accepted.
+  return { published: publish.accepted.length > 0, event, publish }
 }
 
 // --- Contacts (kind 3) ---
@@ -479,7 +485,7 @@ export async function handleContactsSearch(
  * @param args.petname - Optional local nickname for this contact.
  * @param args.confirm - Set to `true` to bypass the shrinkage safety guard.
  * @param args.relays - Optional explicit relay URLs to publish to.
- * @returns The signed kind 3 event and publish result, or a `ContactGuardWarning` if the list would shrink by more than 20 %.
+ * @returns The signed kind 3 event and publish result, a `ContactGuardWarning` if the list would shrink by more than 20 %, or a `ListUnreadableWarning` (nothing signed or published) if the current list could not be read from enough relays to be sure.
  * @example
  * const result = await handleContactsFollow(ctx, pool, {
  *   pubkeyHex: 'abc123...',
@@ -493,32 +499,32 @@ export async function handleContactsFollow(
   ctx: SigningContext,
   pool: RelayPool,
   args: { pubkeyHex: string; relay?: string; petname?: string; confirm?: boolean; relays?: string[] },
-): Promise<PostResult | ContactGuardWarning> {
-  // Fetch existing contacts
-  const existing = await pool.query(ctx.activeNpub, {
-    kinds: [3],
-    authors: [ctx.activePublicKeyHex],
+): Promise<PostResult | ContactGuardWarning | ListUnreadableWarning> {
+  // Read the current list. An unreadable list is never treated as an empty one.
+  const read = await readLatestList(pool, {
+    npub: ctx.activeNpub,
+    pubkeyHex: ctx.activePublicKeyHex,
+    kind: 3,
+    relays: args.relays,
   })
+  if (read.status === 'unknown') return listUnreadable(CONTACT_LIST, read.refused, READ_HINT)
 
-  let tags: string[][] = []
-  if (existing.length > 0) {
-    const best = existing.reduce((a: NostrEvent, b: NostrEvent) =>
-      b.created_at > a.created_at ? b : a
-    )
-    tags = best.tags.filter(t => t[0] === 'p')
-  }
-
-  const oldList = tags.slice()
+  // Keep every existing tag (relay hints, petnames, anything else) and the
+  // content (legacy relay JSON) exactly as they were.
+  const base = read.status === 'found' ? read.event : null
+  const tags: string[][] = base ? base.tags.map(t => [...t]) : []
+  const content = base?.content ?? ''
+  const oldList = tags.filter(t => t[0] === 'p')
 
   // Don't duplicate
-  if (!tags.some(t => t[1] === args.pubkeyHex)) {
+  if (!oldList.some(t => t[1] === args.pubkeyHex)) {
     const newTag = ['p', args.pubkeyHex]
     if (args.relay) newTag.push(args.relay)
     if (args.petname) { if (!args.relay) newTag.push(''); newTag.push(args.petname) }
     tags.push(newTag)
   }
 
-  const newList = tags
+  const newList = tags.filter(t => t[0] === 'p')
 
   if (oldList.length > 0) {
     const shrinkage = 1 - (newList.length / oldList.length)
@@ -537,7 +543,7 @@ export async function handleContactsFollow(
     kind: 3,
     created_at: Math.floor(Date.now() / 1000),
     tags,
-    content: '',
+    content,
   })
   const publish = args.relays?.length
     ? await pool.publishDirect(args.relays, event)
@@ -551,7 +557,7 @@ export async function handleContactsFollow(
  * @param args.pubkeyHex - Pubkey (hex) to remove from the contact list.
  * @param args.confirm - Set to `true` to bypass the shrinkage safety guard.
  * @param args.relays - Optional explicit relay URLs to publish to.
- * @returns The signed kind 3 event and publish result, or a `ContactGuardWarning` if the list would shrink by more than 20 %.
+ * @returns The signed kind 3 event and publish result, a `ContactGuardWarning` if the list would shrink by more than 20 %, or a `ListUnreadableWarning` (nothing signed or published) if the current list could not be read from enough relays to be sure.
  * @example
  * const result = await handleContactsUnfollow(ctx, pool, {
  *   pubkeyHex: 'abc123...',
@@ -562,23 +568,21 @@ export async function handleContactsUnfollow(
   ctx: SigningContext,
   pool: RelayPool,
   args: { pubkeyHex: string; confirm?: boolean; relays?: string[] },
-): Promise<PostResult | ContactGuardWarning> {
-  const existing = await pool.query(ctx.activeNpub, {
-    kinds: [3],
-    authors: [ctx.activePublicKeyHex],
+): Promise<PostResult | ContactGuardWarning | ListUnreadableWarning> {
+  const read = await readLatestList(pool, {
+    npub: ctx.activeNpub,
+    pubkeyHex: ctx.activePublicKeyHex,
+    kind: 3,
+    relays: args.relays,
   })
+  if (read.status === 'unknown') return listUnreadable(CONTACT_LIST, read.refused, READ_HINT)
 
-  let oldTags: string[][] = []
-  if (existing.length > 0) {
-    const best = existing.reduce((a: NostrEvent, b: NostrEvent) =>
-      b.created_at > a.created_at ? b : a
-    )
-    oldTags = best.tags.filter(t => t[0] === 'p')
-  }
-
-  const tags = oldTags.filter(t => t[1] !== args.pubkeyHex)
-  const oldList = oldTags
-  const newList = tags
+  const base = read.status === 'found' ? read.event : null
+  const content = base?.content ?? ''
+  const allTags: string[][] = base ? base.tags.map(t => [...t]) : []
+  const tags = allTags.filter(t => !(t[0] === 'p' && t[1] === args.pubkeyHex))
+  const oldList = allTags.filter(t => t[0] === 'p')
+  const newList = tags.filter(t => t[0] === 'p')
 
   if (oldList.length > 0) {
     const shrinkage = 1 - (newList.length / oldList.length)
@@ -597,7 +601,7 @@ export async function handleContactsUnfollow(
     kind: 3,
     created_at: Math.floor(Date.now() / 1000),
     tags,
-    content: '',
+    content,
   })
   const publish = args.relays?.length
     ? await pool.publishDirect(args.relays, event)

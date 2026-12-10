@@ -7,18 +7,12 @@ import {
   handleRelayInfo,
   handleRelayQuery,
 } from '../../src/relay/handlers.js'
+import { createAnsweringPool } from '../helpers/relay-answers.js'
 
 const TEST_NSEC = 'nsec1cxymst7yntfnvt4vkztk54q9muks6n77dn7qyhjpcvlxtkc6hy2s0364r8'
 
 function mockPool(events: any[] = []) {
-  return {
-    query: vi.fn().mockResolvedValue(events),
-    queryDirect: vi.fn().mockResolvedValue(events),
-    publish: vi.fn().mockResolvedValue({ success: true, allAccepted: true, accepted: ['wss://relay.example.com'], rejected: [], errors: [] }),
-    getRelays: vi.fn().mockReturnValue({ read: ['wss://read.example.com'], write: ['wss://write.example.com'] }),
-    reconfigure: vi.fn(),
-    checkSharedRelays: vi.fn().mockReturnValue([]),
-  }
+  return createAnsweringPool(events)
 }
 
 describe('relay handlers', () => {
@@ -113,7 +107,7 @@ describe('relay handlers', () => {
     it('warns when overwriting existing relay list', async () => {
       const existing = {
         kind: 10002,
-        pubkey: 'pub1',
+        pubkey: ctx.activePublicKeyHex,
         created_at: 1000,
         tags: [['r', 'wss://old.example.com']],
         content: '',

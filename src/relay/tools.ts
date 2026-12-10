@@ -25,7 +25,7 @@ export function registerRelayTools(server: McpServer, deps: ToolDeps): void {
   })
 
   server.registerTool('relay-set', {
-    description: 'Publish a kind 10002 relay list for the active identity. Warns if a relay list already exists.',
+    description: 'Publish a kind 10002 relay list for the active identity. Warns if a relay list already exists, or if that cannot be checked because too few relays answered (then nothing is signed). Reports the real per-relay outcome: published is true only if at least one relay accepted.',
     inputSchema: {
       relays: z.array(z.object({
         url: relayUrl.describe('Relay WebSocket URL'),
@@ -37,10 +37,17 @@ export function registerRelayTools(server: McpServer, deps: ToolDeps): void {
   }, async ({ relays, confirm }) => {
     const result = await handleRelaySet(deps.ctx, deps.pool, { relays, confirm })
     return {
-      content: [{ type: 'text' as const, text: JSON.stringify(result.warning
-        ? { warning: result.warning }
-        : { published: true, id: result.event.id }
-      , null, 2) }],
+      content: [{ type: 'text' as const, text: JSON.stringify({
+        published: result.published,
+        ...(result.event ? { id: result.event.id } : {}),
+        ...(result.publish ? {
+          accepted: result.publish.accepted,
+          rejected: result.publish.rejected,
+          errors: result.publish.errors,
+        } : {}),
+        ...(result.warning ? { warning: result.warning } : {}),
+        ...(result.refused?.length ? { refused: result.refused } : {}),
+      }, null, 2) }],
     }
   })
 

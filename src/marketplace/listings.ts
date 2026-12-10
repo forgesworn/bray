@@ -2,6 +2,7 @@ import type { Event as NostrEvent } from 'nostr-tools'
 import type { SigningContext } from '../signing-context.js'
 import type { RelayPool } from '../relay-pool.js'
 import type { PublishResult } from '../types.js'
+import { readLatestList, listUnreadable, type ListUnreadableWarning } from '../list-read.js'
 
 /** Kind 30402 — parameterised replaceable event for classified listings (NIP-99) */
 export const CLASSIFIED_LISTING_KIND = 30402
@@ -172,21 +173,20 @@ export async function handleListingClose(
   ctx: SigningContext,
   pool: RelayPool,
   args: { slug: string; status: 'sold' | 'closed' },
-): Promise<ListingPublishResult> {
-  // Fetch existing listing
-  const filter: Record<string, unknown> = {
-    kinds: [CLASSIFIED_LISTING_KIND],
-    authors: [ctx.activePublicKeyHex],
-    '#d': [args.slug],
-  }
-  const events = await pool.query(ctx.activeNpub, filter as any)
-
-  if (events.length === 0) {
+): Promise<ListingPublishResult | ListUnreadableWarning> {
+  // Fetch the latest version of the listing. An unreadable listing is not a
+  // missing one, so it is reported as such rather than as "No listing found".
+  const read = await readLatestList(pool, {
+    npub: ctx.activeNpub,
+    pubkeyHex: ctx.activePublicKeyHex,
+    kind: CLASSIFIED_LISTING_KIND,
+    dTag: args.slug,
+  })
+  if (read.status === 'unknown') return listUnreadable(`listing "${args.slug}"`, read.refused)
+  if (read.status === 'absent') {
     throw new Error(`No listing found with slug "${args.slug}"`)
   }
-
-  // Take the most recent version
-  const existing = [...events].sort((a, b) => b.created_at - a.created_at)[0]
+  const existing = read.event
 
   // Preserve all existing tags, remove any old status tag, add the new one
   const tags = existing.tags.filter((t: string[]) => t[0] !== 'status')

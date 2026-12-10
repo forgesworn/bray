@@ -22,7 +22,12 @@ function createStatefulPool() {
       store.push(event)
       return { success: true, allAccepted: true, accepted: ['wss://test'], rejected: [], errors: [] }
     }),
-    query: vi.fn().mockImplementation(async (_npub: string, filter: any) => {
+    query: vi.fn().mockImplementation(async (_npub: string, filter: any, opts?: { onclose?: (r: Array<{ url: string; reason: string }>) => void }) => {
+      // Two relays that ended the REQ at EOSE, so a list read can tell absent from unreadable.
+      opts?.onclose?.([
+        { url: 'wss://test-1', reason: 'closed automatically on eose' },
+        { url: 'wss://test-2', reason: 'closed automatically on eose' },
+      ])
       return store.filter(e => {
         if (filter.kinds && !filter.kinds.includes(e.kind)) return false
         // In real relays, author matching happens server-side with hex pubkeys.

@@ -490,6 +490,9 @@ export function registerMarketplaceTools(server: McpServer, deps: ToolDeps): voi
     annotations: { readOnlyHint: false },
   }, async ({ slug, status }) => {
     const result = await handleListingClose(deps.ctx, deps.pool, { slug, status })
+    if ('unreadable' in result) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+    }
     return {
       content: [{
         type: 'text' as const,
