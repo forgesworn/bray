@@ -235,19 +235,24 @@ export function registerModerationTools(server: McpServer, deps: ToolDeps): void
   server.registerTool('list-followset-create', {
     description:
       'Create a named follow set (NIP-51, kind 30000). ' +
-      'Group contacts into named lists (e.g. "developers", "local-community").',
+      'Group contacts into named lists (e.g. "developers", "local-community"). ' +
+      'An existing set of the same name is not replaced unless confirm is true, and nothing is signed if the existing set cannot be read from at least two relays with none failing.',
     inputSchema: {
       name: z.string().min(1).describe('Set name (d-tag identifier)'),
       description: z.string().optional().describe('Human-readable description of the set'),
       pubkeys: z.array(z.string()).min(1).describe('Initial members — name, NIP-05, npub, or hex pubkey'),
+      confirm: z.boolean().optional().describe('Set true to replace a follow set of the same name that already exists'),
     },
     annotations: { readOnlyHint: false },
-  }, async ({ name, description, pubkeys }) => {
+  }, async ({ name, description, pubkeys, confirm }) => {
     const resolved = await resolveRecipients(pubkeys)
     const pubkeysHex = resolved.map(r => r.pubkeyHex)
     const result = await handleListFollowSetCreate(deps.ctx, deps.pool, {
-      name, description, pubkeys: pubkeysHex,
+      name, description, pubkeys: pubkeysHex, confirm,
     })
+    if ('guarded' in result) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+    }
     return {
       content: [{ type: 'text' as const, text: JSON.stringify({
         id: result.event.id,

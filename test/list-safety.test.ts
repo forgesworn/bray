@@ -6,7 +6,8 @@ import { IdentityContext } from '../src/context.js'
 import { classifyListRead } from '../src/list-read.js'
 import { handleContactsFollow, handleContactsUnfollow, handleSocialProfileSet } from '../src/social/handlers.js'
 import { handleBadgeAccept } from '../src/social/badges.js'
-import { handleListMute, handleListPin, handleListFollowSetManage, handleListBookmark } from '../src/moderation/handlers.js'
+import { handleListMute, handleListPin, handleListFollowSetManage, handleListFollowSetCreate, handleListBookmark } from '../src/moderation/handlers.js'
+import { handleListingClose, CLASSIFIED_LISTING_KIND } from '../src/marketplace/listings.js'
 import { handleRelaySet } from '../src/relay/handlers.js'
 import { registerRelayTools } from '../src/relay/tools.js'
 import { createAnsweringPool, closeReasons, TWO_EOSE, type RelayAnswer } from './helpers/relay-answers.js'
@@ -231,6 +232,82 @@ describe('list writers never wipe a list they could not read', () => {
       expect(result).not.toHaveProperty('guarded')
       const small = createAnsweringPool([stored(3, [['p', 'x'], ['p', 'y']], '')])
       expect(await handleContactsUnfollow(ctx, small as any, { pubkeyHex: 'x' })).toMatchObject({ guarded: true, previousCount: 2 })
+    })
+  })
+
+  describe('list-followset-create', () => {
+    const set = () => stored(30000, [['d', 'family'], ['p', PK_B], ['p', NEW_PK]], '')
+    const create = (c: IdentityContext, pool: any, confirm?: boolean) =>
+      handleListFollowSetCreate(c, pool, { name: 'family', description: 'People', pubkeys: [PK_A], confirm })
+
+    it('refuses an existing set without confirm and names its member count', async () => {
+      const pool = createAnsweringPool([set()], TWO_EOSE)
+      const result: any = await create(ctx, pool)
+      expect(result).toMatchObject({ guarded: true, existingCount: 2 })
+      expect(result.warning).toMatch(/already exists with 2 members/)
+      expect(sign).not.toHaveBeenCalled()
+      expect(pool.publish).not.toHaveBeenCalled()
+    })
+
+    it('refuses an existing set found on only one relay', async () => {
+      const pool = createAnsweringPool([set()], ['eose', 'timeout'])
+      expect(await create(ctx, pool)).toMatchObject({ guarded: true, existingCount: 2 })
+      expect(pool.publish).not.toHaveBeenCalled()
+    })
+
+    it('replaces an existing set when confirm is set', async () => {
+      const pool = createAnsweringPool([set()], TWO_EOSE)
+      const result: any = await create(ctx, pool, true)
+      expect(result.event.tags).toEqual([['d', 'family'], ['description', 'People'], ['p', PK_A]])
+      expect(pool.publish).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(UNKNOWN)('refuses, even with confirm, when %s', async (_name, answers) => {
+      const pool = createAnsweringPool([], answers)
+      const result = await create(ctx, pool, true)
+      expect(result).toMatchObject({ guarded: true, unreadable: true })
+      expect(sign).not.toHaveBeenCalled()
+      expect(pool.publish).not.toHaveBeenCalled()
+    })
+
+    it('creates the set when two relays confirm it is absent', async () => {
+      const pool = createAnsweringPool([], TWO_EOSE)
+      const result: any = await create(ctx, pool)
+      expect(result.event.tags).toEqual([['d', 'family'], ['description', 'People'], ['p', PK_A]])
+      expect(pool.publish).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads only the set with the same d tag', async () => {
+      const other = stored(30000, [['d', 'work'], ['p', PK_B]], '')
+      const pool = createAnsweringPool([other], TWO_EOSE)
+      const result: any = await create(ctx, pool)
+      expect(result.event).toBeDefined()
+      expect(pool.query.mock.calls[0][1]).toMatchObject({ kinds: [30000], '#d': ['family'] })
+    })
+  })
+
+  describe('listing-close', () => {
+    const listing = () => stored(CLASSIFIED_LISTING_KIND, [['d', 'my-item'], ['title', 'My Item'], ['status', 'open'], ['t', 'x']], 'Original')
+    const close = (c: IdentityContext, pool: any) => handleListingClose(c, pool, { slug: 'my-item', status: 'sold' })
+
+    it.each(UNKNOWN)('returns the unreadable warning, not "No listing found", when %s', async (_name, answers) => {
+      const pool = createAnsweringPool([], answers)
+      const result = await close(ctx, pool)
+      expect(result).toMatchObject({ guarded: true, unreadable: true })
+      expect((result as any).warning).toMatch(/Could not read your current listing "my-item"/)
+      expect(sign).not.toHaveBeenCalled()
+      expect(pool.publish).not.toHaveBeenCalled()
+    })
+
+    it('still reports a confirmed missing listing as not found', async () => {
+      await expect(close(ctx, createAnsweringPool([], TWO_EOSE))).rejects.toThrow(/No listing found with slug "my-item"/)
+    })
+
+    it('closes a found listing, keeping its other tags and content', async () => {
+      const pool = createAnsweringPool([listing()], ['eose', 'timeout'])
+      const result: any = await close(ctx, pool)
+      expect(result.event.tags).toEqual([['d', 'my-item'], ['title', 'My Item'], ['t', 'x'], ['status', 'sold']])
+      expect(result.event.content).toBe('Original')
     })
   })
 

@@ -416,7 +416,21 @@ export async function handleListPinRead(
   return { pinned, eventId: existing.id }
 }
 
-/** Create a named follow set (kind 30000) */
+/** Returned instead of replacing a follow set that already exists. */
+export interface FollowSetExistsWarning {
+  guarded: true
+  warning: string
+  /** Members (p tags) the existing set holds. */
+  existingCount: number
+}
+
+/**
+ * Create a named follow set (kind 30000).
+ *
+ * A set with the same name is replaced wholesale, so the existing one is read
+ * first: found is refused unless `confirm` is set, an unreadable one is always
+ * refused (nothing signed), and only a confirmed absent one is created freely.
+ */
 export async function handleListFollowSetCreate(
   ctx: SigningContext,
   pool: RelayPool,
@@ -424,8 +438,20 @@ export async function handleListFollowSetCreate(
     name: string
     description?: string
     pubkeys: string[]
+    confirm?: boolean
   },
-): Promise<{ event: NostrEvent; publish: PublishResult }> {
+): Promise<{ event: NostrEvent; publish: PublishResult } | ListUnreadableWarning | FollowSetExistsWarning> {
+  const read = await readForWrite(pool, ctx, LIST_KINDS.followSet, `follow set "${args.name}"`, args.name)
+  if ('warning' in read) return read.warning
+  if (read.existing && !args.confirm) {
+    const existingCount = read.existing.tags.filter(t => t[0] === 'p').length
+    return {
+      guarded: true,
+      warning: `Follow set "${args.name}" already exists with ${existingCount} member${existingCount === 1 ? '' : 's'}. Creating it would replace them. Pass confirm: true to replace it, or use list-followset-manage to change it.`,
+      existingCount,
+    }
+  }
+
   const tags: string[][] = [
     ['d', args.name],
   ]
