@@ -1,6 +1,14 @@
 import type { Event as NostrEvent, Filter } from 'nostr-tools'
 import type { RelayPool, SubscriptionClose } from './relay-pool.js'
-import { isRequestCompleted } from './relay-pool.js'
+
+/**
+ * Whether a relay ended a REQ by answering EOSE (nostr-tools closes a one-shot
+ * query with this reason then). Kept here, not imported from relay-pool, so the
+ * handler modules that read lists stay free of the HTTP client relay-pool loads.
+ */
+function isRequestCompleted(reason: string): boolean {
+  return reason === 'closed automatically on eose'
+}
 
 /**
  * Reading the latest version of a replaceable or addressable event so that it

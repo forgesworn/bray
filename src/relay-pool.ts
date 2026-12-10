@@ -55,15 +55,6 @@ export function isNormalRequestEnd(reason: string): boolean {
   return reason === 'closed automatically on eose' || reason === 'closed by caller'
 }
 
-/**
- * Whether a relay ended a REQ by answering EOSE, that is, it finished sending
- * what it had. Unlike {@link isNormalRequestEnd} this excludes a REQ the caller
- * closed, which says nothing about what the relay held.
- */
-export function isRequestCompleted(reason: string): boolean {
-  return reason === 'closed automatically on eose'
-}
-
 /** One relay's answer to a NIP-45 COUNT: its count, or why there is none. */
 export interface RelayCount {
   url: string
