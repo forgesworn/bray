@@ -15,14 +15,12 @@ import {
   handleSocialRepost,
 } from '../../src/social/handlers.js'
 import type { VeilScoring } from '../../src/veil/scoring.js'
+import { createAnsweringPool } from '../helpers/relay-answers.js'
 
 const TEST_NSEC = 'nsec1cxymst7yntfnvt4vkztk54q9muks6n77dn7qyhjpcvlxtkc6hy2s0364r8'
 
 function mockPool(events: any[] = []) {
-  return {
-    query: vi.fn().mockResolvedValue(events),
-    publish: vi.fn().mockResolvedValue({ success: true, allAccepted: true, accepted: ['wss://relay.example.com'], rejected: [], errors: [] }),
-  }
+  return createAnsweringPool(events)
 }
 
 describe('social handlers', () => {
@@ -424,7 +422,7 @@ describe('social handlers', () => {
     it('preserves existing contacts when adding', async () => {
       const existing = {
         kind: 3,
-        pubkey: 'mypub',
+        pubkey: ctx.activePublicKeyHex,
         created_at: 1000,
         tags: [['p', 'existing1'], ['p', 'existing2']],
         content: '',
@@ -442,7 +440,7 @@ describe('social handlers', () => {
     it('does not duplicate if already following', async () => {
       const existing = {
         kind: 3,
-        pubkey: 'mypub',
+        pubkey: ctx.activePublicKeyHex,
         created_at: 1000,
         tags: [['p', 'already']],
         content: '',
@@ -463,7 +461,7 @@ describe('social handlers', () => {
       // Use enough contacts so removing one is ≤20% shrinkage (10 contacts → 9 = 10%)
       const existing = {
         kind: 3,
-        pubkey: 'mypub',
+        pubkey: ctx.activePublicKeyHex,
         created_at: 1000,
         tags: [
           ['p', 'keep1'], ['p', 'keep2'], ['p', 'keep3'], ['p', 'keep4'],
@@ -489,7 +487,7 @@ describe('social handlers', () => {
     function makeExisting(pubkeys: string[]) {
       return {
         kind: 3,
-        pubkey: 'mypub',
+        pubkey: ctx.activePublicKeyHex,
         created_at: 1000,
         tags: pubkeys.map(pk => ['p', pk]),
         content: '',

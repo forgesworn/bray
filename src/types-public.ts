@@ -37,6 +37,7 @@ export type {
   ContactGuardWarning,
   ProfileSetResult,
 } from './social/handlers.js'
+export type { ListUnreadableWarning, RefusedRelay } from './list-read.js'
 export type { DmSendResult, DmReadEntry } from './social/dm.js'
 export type { Notification, FeedEntry } from './social/notifications.js'
 export type { NipEvent } from './social/nips.js'

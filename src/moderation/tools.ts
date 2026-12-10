@@ -140,7 +140,7 @@ export function registerModerationTools(server: McpServer, deps: ToolDeps): void
   server.registerTool('list-mute', {
     description:
       'Manage your mute list (NIP-51, kind 10000). Add or remove pubkeys, event IDs, keywords, or hashtags. ' +
-      'Publishes the updated replaceable event.',
+      'Publishes the updated replaceable event, keeping existing tags and content. If the current list cannot be read from at least two relays with none failing, nothing is signed and a warning with `unreadable: true` is returned.',
     inputSchema: {
       action: z.enum(['add', 'remove']).describe('Whether to add or remove entries'),
       entries: z.array(z.object({
@@ -151,6 +151,9 @@ export function registerModerationTools(server: McpServer, deps: ToolDeps): void
     annotations: { readOnlyHint: false },
   }, async ({ action, entries }) => {
     const result = await handleListMute(deps.ctx, deps.pool, { action, entries })
+    if ('unreadable' in result) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+    }
     return {
       content: [{ type: 'text' as const, text: JSON.stringify({
         id: result.event.id,
@@ -203,6 +206,9 @@ export function registerModerationTools(server: McpServer, deps: ToolDeps): void
     annotations: { readOnlyHint: false },
   }, async ({ action, eventIds }) => {
     const result = await handleListPin(deps.ctx, deps.pool, { action, eventIds })
+    if ('unreadable' in result) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+    }
     return {
       content: [{ type: 'text' as const, text: JSON.stringify({
         id: result.event.id,
@@ -264,6 +270,9 @@ export function registerModerationTools(server: McpServer, deps: ToolDeps): void
     const result = await handleListFollowSetManage(deps.ctx, deps.pool, {
       name, action, pubkeys: pubkeysHex,
     })
+    if ('unreadable' in result) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+    }
     return {
       content: [{ type: 'text' as const, text: JSON.stringify({
         id: result.event.id,
@@ -308,6 +317,9 @@ export function registerModerationTools(server: McpServer, deps: ToolDeps): void
     const result = await handleListBookmark(deps.ctx, deps.pool, {
       name, action, eventIds, addresses, urls, hashtags,
     })
+    if ('unreadable' in result) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+    }
     return {
       content: [{ type: 'text' as const, text: JSON.stringify({
         id: result.event.id,

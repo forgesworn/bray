@@ -18,14 +18,12 @@ import {
   handleListBookmarkRead,
   handleModerationFilter,
 } from '../../src/moderation/handlers.js'
+import { createAnsweringPool } from '../helpers/relay-answers.js'
 
 const TEST_NSEC = 'nsec1cxymst7yntfnvt4vkztk54q9muks6n77dn7qyhjpcvlxtkc6hy2s0364r8'
 
 function mockPool(events: any[] = []) {
-  return {
-    query: vi.fn().mockResolvedValue(events),
-    publish: vi.fn().mockResolvedValue({ success: true, allAccepted: true, accepted: ['wss://relay.example.com'], rejected: [], errors: [] }),
-  }
+  return createAnsweringPool(events)
 }
 
 describe('moderation handlers', () => {

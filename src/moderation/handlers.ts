@@ -5,6 +5,7 @@ import type { SigningContext } from '../signing-context.js'
 import type { RelayPool } from '../relay-pool.js'
 import type { PublishResult } from '../types.js'
 import type { TrustContext } from '../trust-context.js'
+import { readLatestList, listUnreadable, type ListUnreadableWarning } from '../list-read.js'
 
 // ---------------------------------------------------------------------------
 // NIP-32 Labels (kind 1985)
@@ -242,6 +243,31 @@ async function fetchLatestList(
   return events.sort((a, b) => b.created_at - a.created_at)[0]
 }
 
+/**
+ * Read the list a writer is about to change.
+ *
+ * Returns the latest event, `null` when the list is confirmed absent, or a
+ * warning when it could not be read from enough relays to be sure. A writer
+ * must return the warning and sign nothing: treating an unreadable list as an
+ * empty one publishes a list holding only the change, which wipes the real one.
+ */
+async function readForWrite(
+  pool: RelayPool,
+  ctx: SigningContext,
+  kind: number,
+  what: string,
+  dTag?: string,
+): Promise<{ existing: NostrEvent | null } | { warning: ListUnreadableWarning }> {
+  const read = await readLatestList(pool, {
+    npub: ctx.activeNpub,
+    pubkeyHex: ctx.activePublicKeyHex,
+    kind,
+    dTag,
+  })
+  if (read.status === 'unknown') return { warning: listUnreadable(what, read.refused) }
+  return { existing: read.status === 'found' ? read.event : null }
+}
+
 /** Manage mute list (kind 10000): add or remove entries */
 export async function handleListMute(
   ctx: SigningContext,
@@ -250,9 +276,11 @@ export async function handleListMute(
     action: MuteAction
     entries: MuteEntry[]
   },
-): Promise<{ event: NostrEvent; publish: PublishResult; entries: MuteEntry[] }> {
-  const existing = await fetchLatestList(pool, ctx.activeNpub, LIST_KINDS.mute)
-  let currentTags: string[][] = existing?.tags ?? []
+): Promise<{ event: NostrEvent; publish: PublishResult; entries: MuteEntry[] } | ListUnreadableWarning> {
+  const read = await readForWrite(pool, ctx, LIST_KINDS.mute, 'mute list')
+  if ('warning' in read) return read.warning
+  const { existing } = read
+  let currentTags: string[][] = existing ? existing.tags.map(t => [...t]) : []
 
   if (args.action === 'add') {
     const newTags = args.entries.map(muteEntryToTag)
@@ -278,7 +306,8 @@ export async function handleListMute(
     kind: LIST_KINDS.mute,
     created_at: Math.floor(Date.now() / 1000),
     tags: currentTags,
-    content: '',
+    // Keep the content: NIP-51 stores private entries there, encrypted.
+    content: existing?.content ?? '',
   })
 
   const publish = await pool.publish(ctx.activeNpub, event)
@@ -343,9 +372,11 @@ export async function handleListPin(
     action: 'add' | 'remove'
     eventIds: string[]
   },
-): Promise<{ event: NostrEvent; publish: PublishResult; pinned: string[] }> {
-  const existing = await fetchLatestList(pool, ctx.activeNpub, LIST_KINDS.pin)
-  let currentTags: string[][] = existing?.tags ?? []
+): Promise<{ event: NostrEvent; publish: PublishResult; pinned: string[] } | ListUnreadableWarning> {
+  const read = await readForWrite(pool, ctx, LIST_KINDS.pin, 'pin list')
+  if ('warning' in read) return read.warning
+  const { existing } = read
+  let currentTags: string[][] = existing ? existing.tags.map(t => [...t]) : []
 
   if (args.action === 'add') {
     for (const id of args.eventIds) {
@@ -364,7 +395,7 @@ export async function handleListPin(
     kind: LIST_KINDS.pin,
     created_at: Math.floor(Date.now() / 1000),
     tags: currentTags,
-    content: '',
+    content: existing?.content ?? '',
   })
 
   const publish = await pool.publish(ctx.activeNpub, event)
@@ -424,9 +455,11 @@ export async function handleListFollowSetManage(
     action: 'add' | 'remove'
     pubkeys: string[]
   },
-): Promise<{ event: NostrEvent; publish: PublishResult; members: string[] }> {
-  const existing = await fetchLatestList(pool, ctx.activeNpub, LIST_KINDS.followSet, args.name)
-  let currentTags: string[][] = existing?.tags ?? [['d', args.name]]
+): Promise<{ event: NostrEvent; publish: PublishResult; members: string[] } | ListUnreadableWarning> {
+  const read = await readForWrite(pool, ctx, LIST_KINDS.followSet, `follow set "${args.name}"`, args.name)
+  if ('warning' in read) return read.warning
+  const { existing } = read
+  let currentTags: string[][] = existing ? existing.tags.map(t => [...t]) : [['d', args.name]]
 
   if (args.action === 'add') {
     for (const pk of args.pubkeys) {
@@ -450,7 +483,7 @@ export async function handleListFollowSetManage(
     kind: LIST_KINDS.followSet,
     created_at: Math.floor(Date.now() / 1000),
     tags: currentTags,
-    content: '',
+    content: existing?.content ?? '',
   })
 
   const publish = await pool.publish(ctx.activeNpub, event)
@@ -490,11 +523,15 @@ export async function handleListBookmark(
     urls?: string[]
     hashtags?: string[]
   },
-): Promise<{ event: NostrEvent; publish: PublishResult }> {
+): Promise<{ event: NostrEvent; publish: PublishResult } | ListUnreadableWarning> {
   const dTag = args.name ?? ''
   const kind = args.name ? LIST_KINDS.bookmarkSet : LIST_KINDS.bookmarks
-  const existing = await fetchLatestList(pool, ctx.activeNpub, kind, args.name ? dTag : undefined)
-  let currentTags: string[][] = existing?.tags ?? []
+  const read = await readForWrite(
+    pool, ctx, kind, args.name ? `bookmark set "${args.name}"` : 'bookmarks', args.name ? dTag : undefined,
+  )
+  if ('warning' in read) return read.warning
+  const { existing } = read
+  let currentTags: string[][] = existing ? existing.tags.map(t => [...t]) : []
 
   // For bookmark sets, ensure d-tag
   if (args.name && !currentTags.some(t => t[0] === 'd')) {
@@ -534,7 +571,7 @@ export async function handleListBookmark(
     kind,
     created_at: Math.floor(Date.now() / 1000),
     tags: currentTags,
-    content: '',
+    content: existing?.content ?? '',
   })
 
   const publish = await pool.publish(ctx.activeNpub, event)

@@ -2,6 +2,7 @@ import type { Event as NostrEvent } from 'nostr-tools'
 import type { SigningContext } from '../signing-context.js'
 import type { RelayPool } from '../relay-pool.js'
 import type { PublishResult } from '../types.js'
+import { readLatestList, listUnreadable, type ListUnreadableWarning } from '../list-read.js'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -142,28 +143,24 @@ export async function handleBadgeAccept(
     badgeDefinitionCoord: string
     awardEventId: string
   },
-): Promise<BadgePublishResult> {
+): Promise<BadgePublishResult | ListUnreadableWarning> {
   const now = Math.floor(Date.now() / 1000)
 
-  // Fetch existing profile badges event
-  const existing = await pool.query(ctx.activeNpub, {
-    kinds: [30008],
-    authors: [ctx.activePublicKeyHex],
-    '#d': ['profile_badges'],
-  } as any) as NostrEvent[]
+  // Fetch the latest profile badges event. An unreadable list is never treated
+  // as an empty one: publishing then would drop every badge already accepted.
+  const read = await readLatestList(pool, {
+    npub: ctx.activeNpub,
+    pubkeyHex: ctx.activePublicKeyHex,
+    kind: 30008,
+    dTag: 'profile_badges',
+  })
+  if (read.status === 'unknown') return listUnreadable('profile badges', read.refused)
 
-  // Preserve existing badge pairs
+  // Keep every existing tag and the content exactly; only the d tag is placed first.
+  const existing = read.status === 'found' ? read.event : null
   const tags: string[][] = [['d', 'profile_badges']]
-
-  if (existing.length > 0) {
-    const existingTags = existing[0].tags
-    for (let i = 0; i < existingTags.length; i++) {
-      if (existingTags[i][0] === 'a' && i + 1 < existingTags.length && existingTags[i + 1][0] === 'e') {
-        tags.push(existingTags[i])
-        tags.push(existingTags[i + 1])
-        i++ // skip the e tag we already added
-      }
-    }
+  if (existing) {
+    for (const t of existing.tags) if (t[0] !== 'd') tags.push([...t])
   }
 
   // Append the new badge pair
@@ -175,7 +172,7 @@ export async function handleBadgeAccept(
     kind: 30008,
     created_at: now,
     tags,
-    content: '',
+    content: existing?.content ?? '',
   })
   const publish = await pool.publish(ctx.activeNpub, event)
   return { event, publish }

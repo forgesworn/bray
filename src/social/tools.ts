@@ -244,13 +244,16 @@ export function registerSocialTools(server: McpServer, deps: ToolDeps): void {
         content: [{ type: 'text' as const, text: JSON.stringify({
           warning: result.warning,
           diff: result.diff,
+          ...(result.refused ? { refused: result.refused } : {}),
         }, null, 2) }],
       }
     }
     return {
       content: [{ type: 'text' as const, text: JSON.stringify({
-        published: true,
+        published: result.published,
         id: result.event?.id,
+        publish: result.publish,
+        ...(result.published ? {} : { warning: 'No relay accepted the profile, so it was not published. See publish.errors.' }),
       }, null, 2) }],
     }
   })
@@ -490,16 +493,17 @@ export function registerSocialTools(server: McpServer, deps: ToolDeps): void {
   })
 
   server.registerTool('contacts-follow', {
-    description: 'Follow a Nostr pubkey. Fetches current contact list, adds the pubkey, publishes updated kind 3. If the list would shrink by >20%, returns a guarded warning — pass confirm: true to proceed.',
+    description: 'Follow a Nostr pubkey. Fetches current contact list, adds the pubkey, publishes updated kind 3. Existing tags and content are kept. If the list would shrink by >20%, returns a guarded warning — pass confirm: true to proceed. If the current list cannot be read from at least two relays with none failing, nothing is signed and a guarded warning with `unreadable: true` and the refusing relays is returned; retry or pass explicit relays.',
     inputSchema: {
       pubkeyHex: hexId.describe('Hex pubkey to follow'),
+      relays: z.array(relayUrl).optional().describe('Explicit relays to read the current list from and publish to (default: your relay set)'),
       relay: z.string().optional().describe('Relay hint for the contact'),
       petname: z.string().optional().describe('Local petname for the contact'),
       confirm: z.boolean().optional().describe('Set true to bypass the contacts safety guard'),
     },
     annotations: { readOnlyHint: false, destructiveHint: true },
-  }, async ({ pubkeyHex, relay, petname, confirm }) => {
-    const result = await handleContactsFollow(deps.ctx, deps.pool, { pubkeyHex, relay, petname, confirm })
+  }, async ({ pubkeyHex, relay, petname, confirm, relays }) => {
+    const result = await handleContactsFollow(deps.ctx, deps.pool, { pubkeyHex, relay, petname, confirm, relays })
     if ('guarded' in result) {
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
@@ -515,14 +519,15 @@ export function registerSocialTools(server: McpServer, deps: ToolDeps): void {
   })
 
   server.registerTool('contacts-unfollow', {
-    description: 'Unfollow a Nostr pubkey. Fetches current contact list, removes the pubkey, publishes updated kind 3. If the list would shrink by >20%, returns a guarded warning — pass confirm: true to proceed.',
+    description: 'Unfollow a Nostr pubkey. Fetches current contact list, removes the pubkey, publishes updated kind 3. Existing tags and content are kept. If the list would shrink by >20%, returns a guarded warning — pass confirm: true to proceed. If the current list cannot be read from at least two relays with none failing, nothing is signed and a guarded warning with `unreadable: true` and the refusing relays is returned; retry or pass explicit relays.',
     inputSchema: {
       pubkeyHex: hexId.describe('Hex pubkey to unfollow'),
+      relays: z.array(relayUrl).optional().describe('Explicit relays to read the current list from and publish to (default: your relay set)'),
       confirm: z.boolean().optional().describe('Set true to bypass the contacts safety guard'),
     },
     annotations: { readOnlyHint: false, destructiveHint: true },
-  }, async ({ pubkeyHex, confirm }) => {
-    const result = await handleContactsUnfollow(deps.ctx, deps.pool, { pubkeyHex, confirm })
+  }, async ({ pubkeyHex, confirm, relays }) => {
+    const result = await handleContactsUnfollow(deps.ctx, deps.pool, { pubkeyHex, confirm, relays })
     if ('guarded' in result) {
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
@@ -1130,6 +1135,9 @@ export function registerSocialTools(server: McpServer, deps: ToolDeps): void {
       badgeDefinitionCoord: badge_coord,
       awardEventId: award_event_id,
     })
+    if ('unreadable' in result) {
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] }
+    }
     return toolResponse(result, output, fmt.formatPublish)
   })
 
