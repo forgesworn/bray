@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.15.8 (2026-12-11)
+
+### Bug Fixes
+
+- never rewrite a list that could not be read (#191)
+
+
+
 ## 3.15.7 (2026-12-05)
 
 ### Bug Fixes
