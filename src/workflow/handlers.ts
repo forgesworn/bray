@@ -639,7 +639,7 @@ export async function handleIdentityRecover(
 ): Promise<IdentityRecoverResult> {
   const { readFileSync } = await import('node:fs')
   const { validateInputPath } = await import('../validation.js')
-  const { wordsToShare, reconstructSecret } = await import('@forgesworn/shamir-words')
+  const { wordsToShare, reconstructSecretStrict } = await import('@forgesworn/shamir-words')
 
   // 1. Read shard files. Each path is resolved against the input allowlist so
   // a hostile prompt cannot redirect the read to /etc/shadow or ~/.ssh/id_rsa.
@@ -661,7 +661,7 @@ export async function handleIdentityRecover(
   }
 
   // 2. Reconstruct secret
-  const secret = reconstructSecret(shares, threshold)
+  const secret = reconstructSecretStrict(shares, threshold)
 
   // 3. Create new context from recovered secret.
   // hexSecret is an immutable V8 string and cannot be wiped in place. Scope
