@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.16.1 (2026-12-13)
+
+### Bug Fixes
+
+- validate share thresholds in file and workflow recovery
+
+
+
 ## 3.16.0 (2026-12-13)
 
 ### Features
