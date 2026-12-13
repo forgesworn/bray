@@ -39,6 +39,7 @@ import {
   encryptDuressAlert,
   type BeaconPayload,
 } from 'canary-kit'
+import { clearCalls, startPeerCall, withPeerCall } from './peer-call.js'
 import type { SigningContext } from '../signing-context.js'
 import type { IdentityContext } from '../context.js'
 
@@ -88,6 +89,7 @@ function generateId(prefix: string): string {
 
 export interface CreateSessionArgs {
   preset?: SessionPresetName
+  peerPubkey?: string
   namespace: string
   roles: [string, string]
   myRole: string
@@ -101,6 +103,8 @@ export function handleCanarySessionCreate(
   ctx: SigningContext,
   args: CreateSessionArgs,
 ): { sessionId: string; preset?: string; myToken: string; namespace: string; myRole: string } {
+  if (args.preset === 'call-v2') return startPeerCall(ctx, args)
+  if (args.peerPubkey !== undefined) throw new Error('peerPubkey requires call-v2')
   // Derive a deterministic session secret from the identity tree
   // so sessions are reproducible per-identity without storing raw secrets
   const secretBytes = (ctx as IdentityContext).activePrivateKey
@@ -139,9 +143,18 @@ export function handleCanarySessionCreate(
   }
 }
 
+type CurrentPhrases = { sessionId: string; myToken: string; counter: number }
+export function handleCanarySessionCurrent(args: { sessionId: string }): CurrentPhrases & { theirToken: string }
+export function handleCanarySessionCurrent(args: { sessionId: string }, ctx: SigningContext): CurrentPhrases & { theirToken?: string }
 export function handleCanarySessionCurrent(
-  args: { sessionId: string },
-): { sessionId: string; myToken: string; theirToken: string; counter: number } {
+  args: { sessionId: string }, ctx?: SigningContext,
+): CurrentPhrases & { theirToken?: string } {
+  if (args.sessionId.startsWith('call-')) {
+    return withPeerCall(args.sessionId, ctx, session => {
+      const now = Math.floor(Date.now() / 1000)
+      return { sessionId: args.sessionId, myToken: session.myToken(now), counter: session.counter(now) }
+    })
+  }
   const entry = sessions.get(args.sessionId)
   if (!entry) throw new Error(`Session not found: ${args.sessionId}`)
 
@@ -159,8 +172,12 @@ export interface VerifySessionArgs {
 }
 
 export function handleCanarySessionVerify(
-  args: VerifySessionArgs,
+  args: VerifySessionArgs, ctx?: SigningContext,
 ): { sessionId: string; status: string; identities?: string[] } {
+  if (args.sessionId.startsWith('call-')) {
+    return withPeerCall(args.sessionId, ctx, session =>
+      ({ sessionId: args.sessionId, status: session.verify(args.spokenWord).status }))
+  }
   const entry = sessions.get(args.sessionId)
   if (!entry) throw new Error(`Session not found: ${args.sessionId}`)
 
@@ -524,6 +541,7 @@ export function _resetStores(): void {
     entry.beaconKey.fill(0)
     entry.duressKey.fill(0)
   }
+  clearCalls()
   sessions.clear()
   groups.clear()
   beacons.clear()

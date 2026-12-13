@@ -106,6 +106,34 @@ Start the MCP server with no key or bunker and it runs read-only: it holds no si
 | **Key file** | File path (`NOSTR_SECRET_KEY_FILE`) | Key on disk, read once, env var deleted. |
 | **Env var** | Inline secret (`NOSTR_SECRET_KEY`) | Key visible in process environment. Use only for development. |
 
+## Check a call with a known contact
+
+Two people with separate local Bray identities can compare phrases without
+sharing signing keys. First check the other person's public key independently.
+Use a trusted local MCP client. Anyone with access to its transcript may see
+the phrases. Avoid recording or forwarding them.
+
+1. On both sides use `canary-session-create` with preset `call-v2`, the same
+   fresh namespace for this call and roles `["caller", "listener"]`. Each
+   supplies the **other** person's checked 64-character hex `peerPubkey`.
+   Set `myRole` to `caller` on one side and `listener` on the other.
+2. Read your own two words. To refresh them use `canary-session-current`
+   with your local `sessionId`. Listen to the other person in turn.
+3. Give `canary-session-verify` your own `sessionId` and the entire phrase
+   you heard as `spokenWord`. If either check fails, stop and use a trusted
+   independent channel. Limit attempts. A match cannot exclude live relay,
+   a compromised device or replay across up to three 30-second intervals.
+   Never approve a payment or account change from this check alone.
+
+Bray keeps the public parameters for a ten-minute call. Each operation uses
+the local NIP-44 conversation key to derive a dedicated seed under
+`bray/call-v2`, with both public keys in ascending order and each followed
+by its role. Secret buffers are cleared afterwards. This experimental profile
+requires two local signers, has no duress signalling and awaits independent
+review. It sends no messages. Legacy `call` and `handoff` require the same
+identity on both sides. Never distribute an identity key to enable them.
+Legacy handoffs are repeatable without an application recording use.
+
 ## Promoted tools
 
 Of the 261 registered tools, 50 are promoted: callable directly from the MCP tool list. Everything else is catalogued, so find it with `search-actions` and run it with `execute-action` (both are always available). Nothing that spends is promoted.
