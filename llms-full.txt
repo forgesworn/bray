@@ -668,17 +668,17 @@ Switch to an alternative identity configuration.
 - Input: personaName (default "anonymous")
 
 #### canary-session-create
-Create a CANARY verification session for two-party spoken verification. Presets: "call" (30s rotation) or "handoff" (single-use).
-- Input: namespace, roles (2 strings), myRole, preset (optional), rotationSeconds (optional), tolerance (optional), theirIdentity (optional), counter (optional)
-- Returns: session ID and the word you should speak
+For a call between different people, use call-v2 with the other person's previously verified peerPubkey (lowercase hex), a shared namespace and two distinct roles. Use opposite myRole values. Both must be using local signers. Never ask for a private key. Sessions last ten minutes. Only the local phrase is returned. Tokens rotate every 30 seconds and may be replayed across three intervals. A match does not rule out a live relay. Do not approve transactions or account changes on this basis. No duress channel in this profile.
+- Input for call-v2: namespace, roles (2 strings), myRole, preset "call-v2", peerPubkey
+- Legacy same-identity modes: namespace, roles, myRole, preset ("call" or "handoff"), rotationSeconds (optional), tolerance (optional), theirIdentity (optional), counter (required for fixed handoffs). No single-use storage.
+- Returns: session ID and what you should say
 
 #### canary-session-current
-Get the current verification words for an active session.
+Get your current phrase. Legacy modes also return the expected peer token.
 - Input: sessionId
-- Returns: your token (what you speak) and their token (what you expect to hear)
 
 #### canary-session-verify
-Verify a spoken word against a session. Returns "valid", "duress", or "invalid".
+Check the other person's full spoken phrase. Returns "valid" or "invalid". Legacy sessions configured with theirIdentity can also return "duress".
 - Input: sessionId, spokenWord
 
 #### canary-group-create

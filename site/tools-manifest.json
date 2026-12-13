@@ -1101,7 +1101,7 @@
     },
     {
       "name": "canary-session-create",
-      "description": "Create a CANARY verification session for two-party spoken verification. Uses the active identity's key as the shared secret. Presets: \"call\" (phone verification, 30s rotation) or \"handoff\" (physical handoff, single-use). Returns the session ID and the word you should speak to prove your identity.",
+      "description": "For two people with local signers use call-v2 and a previously verified peerPubkey. Both choose the same namespace and opposite roles. Say only your own two words. A match can be relayed or replayed for up to 90 seconds. Never authorise a payment on this basis. Legacy call and handoff use the same local identity on both sides. Handoff does not record use.",
       "annotations": {
         "readOnlyHint": false
       },
@@ -1137,12 +1137,18 @@
             "description": "Which role you are"
           },
           "preset": {
-            "description": "Session preset: \"call\" (30s rotation) or \"handoff\" (single-use)",
+            "description": "Use call-v2 for two independent local keys",
             "type": "string",
             "enum": [
               "call",
+              "call-v2",
               "handoff"
             ]
+          },
+          "peerPubkey": {
+            "description": "Previously checked contact key in hex, required for call-v2 only",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           },
           "rotationSeconds": {
             "description": "Custom rotation interval in seconds (overrides preset)",
@@ -1177,7 +1183,7 @@
     },
     {
       "name": "canary-session-current",
-      "description": "Get the current verification words for an active CANARY session. Returns your token (what you speak) and their token (what you expect to hear).",
+      "description": "Get the current verification words for an active CANARY session. For call-v2 returns only your phrase. Older profiles also return the expected token.",
       "annotations": {
         "readOnlyHint": true
       },
@@ -1199,7 +1205,7 @@
     },
     {
       "name": "canary-session-verify",
-      "description": "Verify a spoken word against an active CANARY session. Returns status: \"valid\" (correct word), \"duress\" (coercion signal detected), or \"invalid\" (wrong word).",
+      "description": "Check the complete phrase you heard. Bray call-v2 has no duress channel. Returns status: \"valid\" (correct word), \"duress\" (coercion signal detected), or \"invalid\" (wrong word).",
       "annotations": {
         "readOnlyHint": true
       },

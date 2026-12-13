@@ -59,24 +59,25 @@ export function registerSafetyTools(server: McpServer, deps: ToolDeps): void {
 
   server.registerTool('canary-session-create', {
     description:
-      'Create a CANARY verification session for two-party spoken verification. ' +
-      'Uses the active identity\'s key as the shared secret. ' +
-      'Presets: "call" (phone verification, 30s rotation) or "handoff" (physical handoff, single-use). ' +
-      'Returns the session ID and the word you should speak to prove your identity.',
+      'For two people with local signers use call-v2 and a previously verified peerPubkey. ' +
+      'Both choose the same namespace and opposite roles. Say only your own two words. ' +
+      'A match can be relayed or replayed for up to 90 seconds. Never authorise a payment on this basis. ' +
+      'Legacy call and handoff use the same local identity on both sides. Handoff does not record use.',
     inputSchema: {
       namespace: z.string().min(1).describe('Namespace for the session (e.g. "aviva", "dispatch")'),
       roles: z.tuple([z.string().min(1), z.string().min(1)]).describe('The two roles in the session (e.g. ["caller", "agent"])'),
       myRole: z.string().min(1).describe('Which role you are'),
-      preset: z.enum(['call', 'handoff']).optional().describe('Session preset: "call" (30s rotation) or "handoff" (single-use)'),
+      preset: z.enum(['call', 'call-v2', 'handoff']).optional().describe('Use call-v2 for two independent local keys'),
+      peerPubkey: hexId.optional().describe('Previously checked contact key in hex, required for call-v2 only'),
       rotationSeconds: z.number().int().min(0).optional().describe('Custom rotation interval in seconds (overrides preset)'),
       tolerance: z.number().int().min(0).max(10).optional().describe('Counter tolerance window (default: from preset)'),
       theirIdentity: z.string().optional().describe('Other party\'s identity string for duress detection'),
       counter: z.number().int().min(0).optional().describe('Fixed counter for handoff mode (required when rotationSeconds=0)'),
     },
     annotations: { readOnlyHint: false },
-  }, async ({ namespace, roles, myRole, preset, rotationSeconds, tolerance, theirIdentity, counter }) => {
+  }, async ({ namespace, roles, myRole, preset, peerPubkey, rotationSeconds, tolerance, theirIdentity, counter }) => {
     const result = handleCanarySessionCreate(deps.ctx, {
-      namespace, roles, myRole, preset, rotationSeconds, tolerance, theirIdentity, counter,
+      namespace, roles, myRole, preset, peerPubkey, rotationSeconds, tolerance, theirIdentity, counter,
     })
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
@@ -86,13 +87,13 @@ export function registerSafetyTools(server: McpServer, deps: ToolDeps): void {
   server.registerTool('canary-session-current', {
     description:
       'Get the current verification words for an active CANARY session. ' +
-      'Returns your token (what you speak) and their token (what you expect to hear).',
+      'For call-v2 returns only your phrase. Older profiles also return the expected token.',
     inputSchema: {
       sessionId: z.string().min(1).describe('Session ID from canary-session-create'),
     },
     annotations: { readOnlyHint: true },
   }, async ({ sessionId }) => {
-    const result = handleCanarySessionCurrent({ sessionId })
+    const result = handleCanarySessionCurrent({ sessionId }, deps.ctx)
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
     }
@@ -100,7 +101,7 @@ export function registerSafetyTools(server: McpServer, deps: ToolDeps): void {
 
   server.registerTool('canary-session-verify', {
     description:
-      'Verify a spoken word against an active CANARY session. ' +
+      'Check the complete phrase you heard. Bray call-v2 has no duress channel. ' +
       'Returns status: "valid" (correct word), "duress" (coercion signal detected), or "invalid" (wrong word).',
     inputSchema: {
       sessionId: z.string().min(1).describe('Session ID from canary-session-create'),
@@ -108,7 +109,7 @@ export function registerSafetyTools(server: McpServer, deps: ToolDeps): void {
     },
     annotations: { readOnlyHint: true },
   }, async ({ sessionId, spokenWord }) => {
-    const result = handleCanarySessionVerify({ sessionId, spokenWord })
+    const result = handleCanarySessionVerify({ sessionId, spokenWord }, deps.ctx)
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
     }
