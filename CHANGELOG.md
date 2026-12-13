@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.16.0 (2026-12-13)
+
+### Features
+
+- check two-word calls with a known contact's public key (#192)
+
+
+
 ## 3.15.8 (2026-12-11)
 
 ### Bug Fixes
