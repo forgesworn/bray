@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { validateInputPath } from '../validation.js'
 import {
   splitSecret,
-  reconstructSecret,
+  reconstructSecretStrict,
   shareToWords,
   wordsToShare,
 } from '@forgesworn/shamir-words'
@@ -104,5 +104,5 @@ export function handleRestoreShamir(args: RestoreArgs): Uint8Array {
     return wordsToShare(words)
   })
 
-  return reconstructSecret(shares, args.threshold)
+  return reconstructSecretStrict(shares, args.threshold)
 }
