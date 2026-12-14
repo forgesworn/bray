@@ -180,7 +180,7 @@
     "farrier-kit": "1.1.4",
     "nostr-attestations": "^3.0.1",
     "nostr-tools": "2.24.1",
-    "nostr-veil": "^0.57.1",
+    "nostr-veil": "^0.70.1",
     "nsec-tree": "1.7.0-alpha.2",
     "signet-protocol": "^1.1.0",
     "socks-proxy-agent": "^10.0.0",
